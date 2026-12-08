@@ -1,60 +1,223 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Self-hosted LLM cost calculator</title><style>
-:root{color-scheme:light dark;--accent:#0d9488}*{box-sizing:border-box}body{font:15px/1.5 system-ui,sans-serif;margin:0;background:light-dark(#f4f6f8,#111827);color:light-dark(#172334,#e5e7eb)}main{max-width:1250px;margin:auto;padding:28px}h1{font-size:30px;margin:0}h2{font-size:19px;margin:0 0 16px}p{margin:8px 0 16px}.layout{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;align-items:start}section{background:light-dark(white,#1f2937);border:1px solid light-dark(#dce2e8,#374151);border-radius:12px;padding:20px;margin-bottom:16px}.fields,.metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px}label{display:flex;flex-direction:column;gap:5px;font-size:13px}input,select,button{font:inherit;padding:9px;border:1px solid #8794a3;border-radius:6px;min-width:0;background:light-dark(white,#111827);color:inherit}button{cursor:pointer}button.primary{background:#087e73;color:white;border:0}small,.muted{color:light-dark(#526174,#aab6c5)}.metric{padding:12px;background:light-dark(#f1f5f9,#111827);border-radius:8px}.metric strong{display:block;font-size:23px;overflow-wrap:anywhere}.hero{font-size:40px;font-weight:700;color:light-dark(#087e73,#5eead4)}.bar{height:12px;background:light-dark(#e2e8f0,#374151);border-radius:6px;overflow:hidden;margin:5px 0 12px}.bar i{display:block;height:100%;background:var(--accent)}.line{display:flex;justify-content:space-between;gap:12px}.warn{color:light-dark(#a33b08,#fbbf24)}.actions{display:flex;flex-wrap:wrap;gap:8px}table{width:100%;border-collapse:collapse}td{padding:8px 0;border-bottom:1px solid light-dark(#e2e8f0,#374151)}td:last-child{text-align:right}details{margin-top:12px}summary{cursor:pointer} [hidden]{display:none!important}@media(min-width:1000px){aside{position:sticky;top:12px}}@media(max-width:850px){.layout{grid-template-columns:1fr}main{padding:14px}}@media(max-width:420px){.fields,.metrics{grid-template-columns:1fr}}@media print{body{background:white;color:black}.layout{display:block}button{display:none}section{break-inside:avoid}aside{position:static}}
-.cost-chart{width:100%;height:auto;display:block;margin:10px 0}.cost-chart text{fill:currentColor;font:13px system-ui,sans-serif}.chart-grid{stroke:currentColor;opacity:.18}.chart-current{stroke:currentColor;stroke-dasharray:3 4;opacity:.65}.chart-host{color:light-dark(#087e73,#5eead4)}.chart-api{color:light-dark(#6941ad,#c4b5fd)}.chart-legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px}.chart-legend span::before{content:'';display:inline-block;width:20px;margin-right:6px;vertical-align:middle;border-top:3px solid}.chart-legend .chart-api::before{border-top-style:dashed}.chart-note{margin-bottom:0}
-</style></head><body><main><h1>Self-hosted LLM cost calculator</h1><p class="muted">Engineering team capacity planning &amp; total cost of ownership · USD · Illustrative, editable assumptions</p><div class="layout"><form id="form"></form><aside id="results" aria-live="polite"></aside></div><section><h2>Methodology and limitations</h2><p>Weights = parameters (billions) × bits / 8 × 1.10. KV cache = concurrent sequences × context tokens × KiB per token × 1024 / 10⁹. Required VRAM = (weights + cache) × 1.15, in decimal GB. GPU memory is assumed to be poolable; actual sharding and runtime overhead vary.</p><p>Inference hours = (input tokens / prefill throughput + output tokens / decode throughput) / 3600. Utilization is shown both across operating hours and estimated working hours; this simplified model does not simulate batching, caching, queueing or latency. Throughput inputs must represent the entire deployment.</p><p>Cloud cost = GPU count × hourly rental × operating hours + other expenses + labor. On-premises cost = purchase price / amortization months + electricity + other expenses + labor. Annualized TCO is 12 × monthly cost, not first-year cash expenditure. API comparison assumes identical token volumes, without caching discounts. Break-even assumes fixed infrastructure and does not guarantee capacity or equivalent model quality. Taxes, financing and redundancy are excluded unless entered as additional expenses. Defaults are not verified quotes or benchmarks.</p></section></main><script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LLM cost calculator</title><style>
+:root{color-scheme:light dark;--accent:#0d9488}*{box-sizing:border-box}body{font:15px/1.5 system-ui,sans-serif;margin:0;background:light-dark(#f4f6f8,#111827);color:light-dark(#172334,#e5e7eb)}main{max-width:960px;margin:auto;padding:28px}h1{font-size:30px;margin:0}h2{font-size:19px;margin:0 0 16px}p{margin:8px 0 16px}section{background:light-dark(white,#1f2937);border:1px solid light-dark(#dce2e8,#374151);border-radius:12px;padding:20px;margin-bottom:16px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}label{display:flex;flex-direction:column;gap:5px;font-size:13px}input,select,button{font:inherit;padding:9px;border:1px solid #8794a3;border-radius:6px;min-width:0;background:light-dark(white,#111827);color:inherit}button{cursor:pointer}button.primary{background:#087e73;color:white;border:0}small,.muted{color:light-dark(#526174,#aab6c5)}.bar{height:12px;background:light-dark(#e2e8f0,#374151);border-radius:6px;overflow:hidden;margin:5px 0 12px}.bar i{display:block;height:100%;background:var(--accent)}.line{display:flex;justify-content:space-between;gap:12px}.warn{color:light-dark(#a33b08,#fbbf24)}.actions{display:flex;flex-wrap:wrap;gap:8px}table{width:100%;border-collapse:collapse}td{padding:8px 0;border-bottom:1px solid light-dark(#e2e8f0,#374151)}td:last-child{text-align:right}details{margin-top:12px}summary{cursor:pointer} [hidden]{display:none!important}@media(max-width:850px){main{padding:14px}}@media(max-width:420px){.fields{grid-template-columns:1fr}}@media print{body{background:white;color:black}button{display:none}section{break-inside:avoid}}
+.cost-chart{width:100%;height:auto;display:block;margin:10px 0}.cost-chart text{fill:currentColor;font:13px system-ui,sans-serif}.chart-grid{stroke:currentColor;opacity:.18}.chart-current{stroke:currentColor;stroke-dasharray:3 4;opacity:.65}.chart-rental{color:light-dark(#087e73,#5eead4)}.chart-local{color:light-dark(#a33b08,#fbbf24)}.chart-api{color:light-dark(#6941ad,#c4b5fd)}.chart-legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px}.chart-legend span::before{content:'';display:inline-block;width:20px;margin-right:6px;vertical-align:middle;border-top:3px solid}.chart-legend .chart-api::before{border-top-style:dashed}.chart-legend .chart-local::before{border-top-style:dotted}.chart-hit-area{cursor:crosshair;touch-action:pan-y}.chart-readout{min-height:3em;margin:4px 0 8px}.chart-readout-values{display:flex;flex-wrap:wrap;gap:4px 16px}.chart-note{margin-bottom:0}.comparison-scroll{overflow-x:auto}.comparison th{text-align:left}.comparison td,.comparison th{padding:8px 4px}.comparison td:not(:first-child),.comparison th:not(:first-child){text-align:right}
+</style></head><body><main><h1>LLM cost calculator</h1><p class="muted">Engineering team capacity planning &amp; total cost of ownership · USD · Illustrative, editable assumptions</p><form id="form"></form><div id="results" aria-live="polite"></div><section><h2>Methodology and limitations</h2><p>Weights = parameters (billions) × bits / 8 × 1.10. KV cache = concurrent sequences × context tokens × KiB per token × 1024 / 10⁹. Required VRAM = (weights + cache) × 1.15, in decimal GB. GPU memory is assumed to be poolable; actual sharding and runtime overhead vary.</p><p>Inference hours = (input tokens / prefill throughput + output tokens / decode throughput) / 3600. Utilization is shown both across operating hours and estimated working hours; this simplified model does not simulate batching, caching, queueing or latency. Throughput inputs must represent the entire deployment.</p><p>Rented GPU cost = GPU count × hourly rental × operating hours + other expenses + labor. On-premises cost = purchase price / amortization months + electricity + other expenses + labor. Annualized TCO is 12 × monthly cost, not first-year cash expenditure. API comparison assumes identical token volumes, without caching discounts. Break-even assumes fixed infrastructure and does not guarantee capacity or equivalent model quality. Taxes, financing and redundancy are excluded unless entered as additional expenses. Defaults are not verified quotes or benchmarks.</p></section></main><script>
 'use strict';
-const groups=[['Deployment',[['deployment','Deployment type','cloud',[['cloud','Cloud — rented GPU'],['local','On-premises — owned server']]]]],['Team and workload',[['devs','Developers',20],['active','Peak simultaneous usage (%)',30,null,0,100],['requests','Requests / developer / day',60],['input','Input tokens / request',8000],['output','Output tokens / request',1000],['days','Working days / month',22,null,0,31],['workHours','Working hours / day',8,null,0,24]]],['Model configuration',[['params','Model parameters (billions)',32],['bits','Weight quantization',4,[[4,'4-bit'],[6,'6-bit'],[8,'8-bit'],[16,'16-bit']]],['context','Context tokens / sequence',32768],['kv','KV cache (KiB / token)',128]]],['GPU infrastructure',[['gpu','VRAM per GPU (GB)',48],['count','GPU count',1,null,1],['speed','Aggregate decode tokens / second',150,null,1],['prefill','Aggregate prefill tokens / second',2000,null,1],['hours','Operating hours / month',730,null,1,744],['rent','Rental / GPU / hour ($)',1.2,null,0,null,'cloud'],['server','Total server purchase price ($)',10000,null,0,null,'local'],['life','Amortization period (months)',36,null,1,null,'local'],['watts','Average server power (W)',700,null,0,null,'local'],['electricity','Electricity ($/kWh)',0.25,null,0,null,'local']]],['Operational expenses',[['extra','Other monthly expenses ($)',50],['admin','Maintenance hours / month',4],['rate','Engineer hourly cost ($)',60]]],['External API comparison',[['apiIn','Price / 1M input tokens ($)',3],['apiOut','Price / 1M output tokens ($)',15]]]];
+const infrastructure = [
+  ['gpu', 'VRAM per GPU (GB)', 48],
+  ['count', 'GPU count', 1, null, 1],
+  ['speed', 'Aggregate decode tokens / second', 150, null, 1],
+  ['prefill', 'Aggregate prefill tokens / second', 2000, null, 1],
+  ['hours', 'Operating hours / month', 730, null, 1, 744],
+  ['extra', 'Other monthly expenses ($)', 50],
+  ['admin', 'Maintenance hours / month', 4],
+  ['rate', 'Engineer hourly cost ($)', 60],
+];
+const localField = id => 'local' + id[0].toUpperCase() + id.slice(1);
+const groups = [['Team and workload',[['devs','Developers',20],['active','Peak simultaneous usage (%)',30,null,0,100],['requests','Requests / developer / day',60],['input','Input tokens / request',8000],['output','Output tokens / request',1000],['days','Working days / month',22,null,0,31],['workHours','Working hours / day',8,null,0,24]]],['Model configuration',[['params','Model parameters (billions)',32],['bits','Weight quantization',4,[[4,'4-bit'],[6,'6-bit'],[8,'8-bit'],[16,'16-bit']]],['context','Context tokens / sequence',32768],['kv','KV cache (KiB / token)',128]]],
+  ['Cloud LLM provider', [
+    ['apiIn', 'Price / 1M input tokens ($)', 3],
+    ['apiOut', 'Price / 1M output tokens ($)', 15],
+  ]],
+  ['Rented GPU', [...infrastructure, ['rent', 'Rental / GPU / hour ($)', 1.2]]],
+  ['On-premises', [
+    ...infrastructure.map(([id, ...field]) => [localField(id), ...field]),
+    ['server', 'Total server purchase price ($)', 10000],
+    ['life', 'Amortization period (months)', 36, null, 1],
+    ['watts', 'Average server power (W)', 700],
+    ['electricity', 'Electricity ($/kWh)', 0.25],
+  ]],
+];
 const form=document.querySelector('#form'), results=document.querySelector('#results');
-for(const [heading,fields] of groups){const section=document.createElement('section');section.innerHTML=`<h2>${heading}</h2><div class="fields"></div>`;for(const [id,label,def,opts,min=0,max,mode] of fields){const el=document.createElement('label');if(mode)el.dataset.mode=mode;el.textContent=label;const control=document.createElement(opts?'select':'input');control.name=id;control.id=id;if(opts){for(const [v,t] of opts)control.add(new Option(t,v));}else{control.type='number';control.min=min;control.step=['devs','requests','input','output','days','context','count'].includes(id)?'1':'any';if(max!=null)control.max=max;control.required=true;}control.value=def; if(opts)for(const o of control.options)o.defaultSelected=o.selected;else control.defaultValue=def;el.append(control);section.querySelector('.fields').append(el);}form.append(section);}
+for(const [heading,fields] of groups){const section=document.createElement('section');section.innerHTML=`<h2>${heading}</h2><div class="fields"></div>`;for(const [id,label,def,opts,min=0,max] of fields){const el=document.createElement('label');el.textContent=label;const control=document.createElement(opts?'select':'input');control.name=id;control.id=id;if(opts){for(const [v,t] of opts)control.add(new Option(t,v));}else{control.type='number';control.min=min;control.step=['devs','requests','input','output','days','context','count','localCount'].includes(id)?'1':'any';if(max!=null)control.max=max;control.required=true;}control.value=def; if(opts)for(const o of control.options)o.defaultSelected=o.selected;else control.defaultValue=def;el.append(control);section.querySelector('.fields').append(el);}form.append(section);}
 const actions=document.createElement('section');actions.innerHTML='<div class="actions"><button type="button" class="primary" id="export">Export scenario JSON</button><button type="button" id="import">Import JSON</button><button type="reset">Reset defaults</button><button type="button" id="print">Print / Save PDF</button><input type="file" accept=".json,application/json" id="file" hidden></div><p id="status" role="status" class="muted"></p>';form.append(actions);
 const money=x=>x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}), num=x=>x.toLocaleString('en-US',{maximumFractionDigits:1});let scenario;
-const metric=(label,value)=>`<div class="metric"><small>${label}</small><strong>${value}</strong></div>`;const bar=(label,value,max,display)=>`<div class="line"><span>${label}</span><b>${display}</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,value/Math.max(1e-9,max)*100))}%"></i></div>`;const row=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
-function costChart(developers, total, apiPerDeveloper, breakEven, capacityWarning) {
-  const maxDevelopers = Math.max(10, Math.ceil(Math.max(developers, breakEven ?? 0) * 1.25));
-  const maxCost = Math.max(1, total, apiPerDeveloper * maxDevelopers);
+const bar=(label,value,max,display)=>`<div class="line"><span>${label}</span><b>${display}</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,value/Math.max(1e-9,max)*100))}%"></i></div>`;const row=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
+const hosting = [
+  {id: 'rental', label: 'Rented GPU', field: id => id, dash: '', width: 4},
+  {id: 'local', label: 'On-premises', field: localField, dash: '2 5', width: 3},
+];
+const apiSeries = {id: 'api', label: 'Cloud LLM provider', dash: '7 4', width: 2};
+const preciseMoney = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
+const whole = value => value.toLocaleString('en-US');
+
+function costChart(developers, estimates, apiPerDeveloper) {
+  const maxDevelopers = Math.max(10, Math.ceil(Math.max(developers,
+    ...estimates.map(estimate => estimate.breakEven ?? 0)) * 1.25));
+  const series = [
+    ...estimates.map(estimate => ({...estimate, start: estimate.total, end: estimate.total})),
+    {...apiSeries, start: 0, end: apiPerDeveloper * maxDevelopers},
+  ];
+  const maxCost = Math.max(1, ...series.map(line => line.end));
   const x = count => 84 + 382 * count / maxDevelopers;
   const y = cost => 165 - 149 * cost / maxCost;
   const compact = new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1});
   const grid = [0, .25, .5, .75, 1].map(fraction => {
     const cost = maxCost * fraction;
-    return `<line class="chart-grid" x1="84" x2="466" y1="${y(cost)}" y2="${y(cost)}"/>
-      <text x="77" y="${y(cost) + 4}" text-anchor="end">$${compact.format(cost)}</text>`;
-  }).join('');
-  const ticks = [0, .25, .5, .75, 1].map(fraction => {
     const count = Math.round(maxDevelopers * fraction);
-    return `<text x="${x(count)}" y="185" text-anchor="middle">${compact.format(count)}</text>`;
+    return `<line class="chart-grid" x1="84" x2="466" y1="${y(cost)}" y2="${y(cost)}"/>
+      <text x="77" y="${y(cost) + 4}" text-anchor="end">$${compact.format(cost)}</text>
+      <text x="${x(count)}" y="185" text-anchor="middle">${compact.format(count)}</text>`;
   }).join('');
-  const crossing = breakEven > 0
-    ? `<circle cx="${x(total / apiPerDeveloper)}" cy="${y(total)}" r="5" fill="currentColor"/>`
-    : '';
-  const summary = breakEven === null
-    ? 'No break-even at these rates. API cost stays at $0.'
-    : total === 0 && apiPerDeveloper === 0
-      ? 'Both options cost $0 at every team size.'
-      : total === 0
-        ? 'Both options cost $0 at zero developers. Self-hosting costs less from one developer.'
-        : `Self-hosting costs the same or less from ${breakEven.toLocaleString('en-US')} developers.`;
-  return `<section><h2>Monthly cost by team size</h2>
-    <div class="chart-legend"><span class="chart-host">Self-hosted</span><span class="chart-api">External API</span></div>
+  const chartMarkup = `<section><h2>Monthly cost by team size</h2>
+    <div class="chart-legend">${[apiSeries, ...estimates].map(line => `<span class="chart-${line.id}">${line.label}</span>`).join('')}</div>
     <svg class="cost-chart" viewBox="0 0 504 214" role="img" aria-labelledby="cost-chart-title">
-      <title id="cost-chart-title">Monthly costs in USD by developer count. The vertical line marks the current team of ${developers} developers. ${summary}</title>
-      ${grid}${ticks}
+      <title id="cost-chart-title">Monthly costs in USD by developer count for all three options. The vertical line marks the current team of ${developers} developers.</title>
+      ${grid}
       <line class="chart-current" x1="${x(developers)}" x2="${x(developers)}" y1="16" y2="165"/>
-      <line class="chart-host" x1="84" x2="466" y1="${y(total)}" y2="${y(total)}" stroke="currentColor" stroke-width="3"/>
-      <line class="chart-api" x1="84" x2="466" y1="${y(0)}" y2="${y(apiPerDeveloper * maxDevelopers)}" stroke="currentColor" stroke-width="2.5" stroke-dasharray="7 4"/>
-      ${crossing}
+      ${series.map(line => `<line class="chart-${line.id}" x1="84" x2="466" y1="${y(line.start)}" y2="${y(line.end)}" stroke="currentColor" stroke-width="${line.width}" stroke-dasharray="${line.dash || 'none'}"/>`).join('')}
+      <g class="chart-cursor" hidden>
+        <line class="chart-current" y1="16" y2="165"/>
+        ${series.map((line, index) => `<circle class="chart-${line.id}" r="${7 - index * 2}" fill="currentColor"/>`).join('')}
+      </g>
+      <rect class="chart-hit-area" x="84" y="8" width="382" height="165" fill="transparent"/>
       <text x="275" y="208" text-anchor="middle">Developers</text>
     </svg>
-    <p class="chart-note"><strong>${summary}</strong></p>
-    <small>Vertical line: current team (${developers.toLocaleString('en-US')}). Self-hosting costs assume fixed infrastructure.</small>
+    <div class="chart-readout" aria-live="off"><small>Hover over the plot to see monthly costs at a team size.</small></div>
+    <small>Vertical line marks the current team (${whole(developers)}). Rented GPU and on-premises costs assume fixed infrastructure.</small>
+  </section>`;
+
+  function bindChart(container) {
+    const svg = container.querySelector('.cost-chart');
+    const hitArea = svg.querySelector('.chart-hit-area');
+    const cursor = svg.querySelector('.chart-cursor');
+    const guide = cursor.querySelector('line');
+    const dots = cursor.querySelectorAll('circle');
+    const readout = container.querySelector('.chart-readout');
+    const hint = readout.innerHTML;
+
+    hitArea.addEventListener('pointermove', event => {
+      const matrix = svg.getScreenCTM();
+      if (!matrix) return;
+      const point = svg.createSVGPoint();
+      point.x = event.clientX;
+      point.y = event.clientY;
+      const plotX = point.matrixTransform(matrix.inverse()).x;
+      const count = Math.max(0, Math.min(maxDevelopers, Math.round((plotX - 84) / 382 * maxDevelopers)));
+      const cursorX = x(count);
+      guide.setAttribute('x1', cursorX);
+      guide.setAttribute('x2', cursorX);
+      const values = series.map((line, index) => {
+        const cost = line.id === 'api' ? apiPerDeveloper * count : line.start;
+        dots[index].setAttribute('cx', cursorX);
+        dots[index].setAttribute('cy', y(cost));
+        return `<span class="chart-${line.id}">${line.label} <strong>${preciseMoney.format(cost)}</strong></span>`;
+      });
+      readout.innerHTML = `<strong>${whole(count)} ${count === 1 ? 'developer' : 'developers'}</strong>
+        <div class="chart-readout-values">${values.join('')}</div>`;
+      cursor.removeAttribute('hidden');
+    });
+    hitArea.addEventListener('pointerleave', () => {
+      cursor.setAttribute('hidden', '');
+      readout.innerHTML = hint;
+    });
+  }
+
+  return {chartMarkup, bindChart};
+}
+
+function estimateHosting(option, p, workload) {
+  const {input, output, concurrency, weights, memory} = workload;
+  const {gpu, count, speed, prefill, hours, extra, admin, rate} = Object.fromEntries(
+    infrastructure.map(([id]) => [id, p[option.field(id)]])
+  );
+  const isRental = option.id === 'rental';
+  const hardware = isRental ? count * p.rent * hours : p.server / p.life;
+  const power = isRental ? 0 : p.watts / 1000 * hours * p.electricity;
+  const labor = admin * rate;
+  const total = hardware + power + labor + extra;
+  const available = gpu * count;
+  const compute = (input / prefill + output / speed) / 3600;
+  const working = Math.min(hours, p.days * p.workHours);
+  const peak = working ? compute / working * 100 : compute ? Infinity : 0;
+  const breakEven = total === 0 ? 0 : workload.apiPerDeveloper > 0
+    ? Math.ceil(total / workload.apiPerDeveloper) : null;
+  const breakEvenMemory = (weights + Math.ceil(breakEven * p.active / 100) * workload.cachePerSequence) * 1.15;
+  const breakEvenCompute = breakEven * p.requests * p.days * (p.input / prefill + p.output / speed) / 3600;
+  return {
+    ...option, total, upfront: isRental ? 0 : p.server, breakEven,
+    capacityWarning: breakEven > 0 && (breakEvenMemory > available || breakEvenCompute > working),
+    costBreakdown: {hardware, power, labor, other: extra},
+    capacity: {requiredVramGB: memory, availableVramGB: available, inferenceHours: compute,
+      operatingUtilization: compute / hours * 100, workingUtilization: peak,
+      decodePerConcurrentRequest: concurrency ? speed / concurrency : null},
+  };
+}
+
+function hostingDetails(estimate) {
+  const {label, id, total, costBreakdown, capacity, capacityWarning} = estimate;
+  const {hardware, power, labor, other} = costBreakdown;
+  const {requiredVramGB, availableVramGB, inferenceHours, operatingUtilization, workingUtilization, decodePerConcurrentRequest} = capacity;
+  const breakdown = [
+    [id === 'rental' ? 'GPU rental' : 'Hardware amortization', hardware],
+    ['Electricity', power], ['Maintenance labor', labor], ['Other expenses', other],
+  ];
+  return `<section><h2>${label} breakdown and capacity</h2>
+    ${breakdown.map(([key, value]) => bar(key, value, total, money(value))).join('')}
+    ${bar('Required VRAM', requiredVramGB, availableVramGB, `${num(requiredVramGB)} / ${num(availableVramGB)} GB`)}
+    <p class="${requiredVramGB > availableVramGB ? 'warn' : 'muted'}">${requiredVramGB > availableVramGB ? 'Insufficient estimated VRAM' : 'Estimated memory fit — benchmark to confirm'}</p>
+    ${bar('Operating-hour utilization', operatingUtilization, 100, num(operatingUtilization) + '%')}
+    ${bar('Working-hour utilization', workingUtilization, 100, num(workingUtilization) + '%')}
+    ${workingUtilization > 80 ? `<p class="warn">${workingUtilization > 100 ? 'Estimated workload exceeds working-hour capacity.' : 'Limited capacity headroom.'}</p>` : ''}
+    <table>${row('Equivalent inference hours', num(inferenceHours))}
+      ${row('Decode t/s per concurrent request', decodePerConcurrentRequest === null ? 'N/A' : num(decodePerConcurrentRequest))}</table>
     ${capacityWarning ? '<p class="warn chart-note">At break-even, the estimated workload exceeds configured VRAM or working-hour capacity.</p>' : ''}
   </section>`;
 }
-function update(){const p={};for(const [,fields] of groups)for(const [id] of fields){const e=form.elements[id];p[id]=e.type==='number'?e.valueAsNumber:e.value;}for(const el of form.querySelectorAll('[data-mode]')){el.hidden=el.dataset.mode!==p.deployment;el.querySelector('input').disabled=el.hidden;}if(!form.checkValidity()){results.innerHTML='<section class="warn">Enter valid values in all visible fields to calculate results.</section>';scenario=null;return;}const concurrency=Math.ceil(p.devs*p.active/100), requests=p.devs*p.requests*p.days, input=requests*p.input, output=requests*p.output, weights=p.params*p.bits/8*1.1, cache=concurrency*p.context*p.kv*1024/1e9, memory=(weights+cache)*1.15, available=p.gpu*p.count, compute=(input/p.prefill+output/p.speed)/3600, util=compute/p.hours*100, working=Math.min(p.hours,p.days*p.workHours), peak=working?compute/working*100:compute?Infinity:0, hardware=p.deployment==='cloud'?p.count*p.rent*p.hours:p.server/p.life, power=p.deployment==='local'?p.watts/1000*p.hours*p.electricity:0,labor=p.admin*p.rate,total=hardware+power+labor+p.extra,apiPerDeveloper=p.requests*p.days*(p.input/1e6*p.apiIn+p.output/1e6*p.apiOut),api=p.devs*apiPerDeveloper;
-const breakEven=total===0?0:apiPerDeveloper>0?Math.ceil(total/apiPerDeveloper):null;
-const breakEvenMemory=(weights+Math.ceil(breakEven*p.active/100)*p.context*p.kv*1024/1e9)*1.15;
-const breakEvenCompute=breakEven*p.requests*p.days*(p.input/p.prefill+p.output/p.speed)/3600;
-const capacityWarning=breakEven>0&&(breakEvenMemory>available||breakEvenCompute>working);
-scenario={inputs:p,results:{concurrency,requests,inputTokens:input,outputTokens:output,requiredVramGB:memory,availableVramGB:available,inferenceHours:compute,monthlyCostUSD:total,annualizedCostUSD:total*12,apiMonthlyCostUSD:api,costBreakdown:{hardware,power,labor,other:p.extra}}};results.innerHTML=`<section><h2>Estimated monthly cost</h2><div class="hero">${money(total)}</div><div class="metrics">${metric('Per developer / month',p.devs?money(total/p.devs):'N/A')}${metric('Annualized TCO',money(total*12))}${metric('Upfront hardware',money(p.deployment==='local'?p.server:0))}${metric('Per 1M total tokens',input+output?'$'+(total/((input+output)/1e6)).toFixed(2):'N/A')}</div><h2 style="margin-top:20px">Cost breakdown</h2>${[[p.deployment==='cloud'?'GPU rental':'Hardware amortization',hardware],['Electricity',power],['Maintenance labor',labor],['Other expenses',p.extra]].map(([k,v])=>bar(k,v,total,money(v))).join('')}</section>${costChart(p.devs,total,apiPerDeveloper,breakEven,capacityWarning)}<section><h2>Capacity analysis</h2>${bar('Required VRAM',memory,available,`${num(memory)} / ${num(available)} GB`)}<p class="${memory>available?'warn':'muted'}">${memory>available?'Insufficient estimated VRAM':'Estimated memory fit — benchmark to confirm'}</p><small>Weights ${num(weights)} GB · KV cache ${num(cache)} GB · overhead ${num(memory-weights-cache)} GB</small><br><br>${bar('Operating-hour utilization',util,100,num(util)+'%')}${bar('Working-hour utilization',peak,100,num(peak)+'%')}<p class="${peak>80?'warn':'muted'}">${peak>100?'Estimated workload exceeds working-hour capacity.':peak>80?'Limited capacity headroom.':'Average capacity estimate only; peak latency requires testing.'}</p>${p.input+p.output>p.context?'<p class="warn">Average request exceeds configured context length.</p>':''}<table>${row('Peak concurrent requests',concurrency)}${row('Monthly requests',num(requests))}${row('Monthly input tokens',num(input/1e6)+'M')}${row('Monthly output tokens',num(output/1e6)+'M')}${row('Equivalent inference hours',num(compute))}${row('Decode t/s per concurrent request',concurrency?num(p.speed/concurrency):'N/A')}</table></section><section><h2>Self-hosted vs external API</h2>${bar('Self-hosted',total,Math.max(total,api),money(total))}${bar('External API',api,Math.max(total,api),money(api))}<div class="metrics">${metric('Monthly self-hosting savings',money(api-total))}${metric('Break-even developers',breakEven===null?'N/A':breakEven.toLocaleString('en-US'))}</div><small>Fixed infrastructure assumption; model quality and capacity may differ.</small></section>`;}
-form.addEventListener('input',update);form.addEventListener('change',update);form.addEventListener('reset',()=>setTimeout(update,0));document.querySelector('#print').onclick=()=>window.print();document.querySelector('#export').onclick=()=>{if(!scenario)return;const url=URL.createObjectURL(new Blob([JSON.stringify(scenario,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='llm-scenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};document.querySelector('#import').onclick=()=>document.querySelector('#file').click();document.querySelector('#file').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!data.inputs||typeof data.inputs!=='object')throw Error('Missing inputs');for(const [,fields] of groups)for(const [id] of fields){if(Object.hasOwn(data.inputs,id))form.elements[id].value=data.inputs[id];}update();document.querySelector('#status').textContent='Scenario imported. Check inputs before using estimates.';}catch(err){document.querySelector('#status').textContent='Could not import scenario: '+err.message;}e.target.value='';};update();
+
+function update() {
+  if (!form.checkValidity()) {
+    results.innerHTML = '<section class="warn">Enter valid values in all fields to calculate results.</section>';
+    scenario = null;
+    return;
+  }
+  const p = {};
+  for (const [, fields] of groups) for (const [id] of fields) {
+    const field = form.elements[id];
+    p[id] = field.type === 'number' ? field.valueAsNumber : field.value;
+  }
+  const concurrency = Math.ceil(p.devs * p.active / 100);
+  const requests = p.devs * p.requests * p.days;
+  const input = requests * p.input;
+  const output = requests * p.output;
+  const weights = p.params * p.bits / 8 * 1.1;
+  const cachePerSequence = p.context * p.kv * 1024 / 1e9;
+  const cache = concurrency * cachePerSequence;
+  const memory = (weights + cache) * 1.15;
+  const apiPerDeveloper = p.requests * p.days * (p.input / 1e6 * p.apiIn + p.output / 1e6 * p.apiOut);
+  const estimates = hosting.map(option => estimateHosting(option, p, {
+    input, output, concurrency, weights, cachePerSequence, memory, apiPerDeveloper,
+  }));
+  const api = p.devs * apiPerDeveloper;
+  const comparison = [{...apiSeries, total: api, upfront: 0}, ...estimates];
+  const comparisonRow = (label, value) => `<tr><th scope="row">${label}</th>${comparison.map(option => `<td>${value(option)}</td>`).join('')}</tr>`;
+  scenario = {inputs: p, results: {
+    concurrency, requests, inputTokens: input, outputTokens: output, requiredVramGB: memory,
+    deployments: Object.fromEntries(comparison.map(option => [option.id, {
+      monthlyCostUSD: option.total, annualizedCostUSD: option.total * 12, upfrontHardwareUSD: option.upfront,
+      breakEvenDevelopers: option.breakEven, costBreakdown: option.costBreakdown, capacity: option.capacity,
+    }])),
+  }};
+  const {chartMarkup, bindChart} = costChart(p.devs, estimates, apiPerDeveloper);
+  results.innerHTML = `<section><h2>Estimated costs</h2>
+    <div class="comparison-scroll"><table class="comparison"><thead><tr><th scope="col">Cost or metric</th>${comparison.map(option => `<th scope="col" class="chart-${option.id}">${option.label}</th>`).join('')}</tr></thead><tbody>
+      ${comparisonRow('Monthly cost', option => `<strong>${money(option.total)}</strong>`)}
+      ${comparisonRow('Per developer / month', option => p.devs ? money(option.total / p.devs) : 'N/A')}
+      ${comparisonRow('Annualized TCO', option => money(option.total * 12))}
+      ${comparisonRow('Upfront hardware', option => money(option.upfront))}
+      ${comparisonRow('Per 1M total tokens', option => input + output ? '$' + (option.total / ((input + output) / 1e6)).toFixed(2) : 'N/A')}
+      ${comparisonRow('Monthly savings vs provider', option => option.id === 'api' ? '—' : money(api - option.total))}
+      ${comparisonRow('Break-even developers vs provider', option => option.id === 'api' ? '—' : option.breakEven === null ? 'N/A' : whole(option.breakEven))}
+    </tbody></table></div>
+  </section>${chartMarkup}
+  ${estimates.map(hostingDetails).join('')}
+  <section><h2>Shared workload</h2>
+    ${p.input + p.output > p.context ? '<p class="warn">Average request exceeds configured context length.</p>' : ''}
+    <small>Weights ${num(weights)} GB · KV cache ${num(cache)} GB · overhead ${num(memory - weights - cache)} GB</small>
+    <table>${row('Peak concurrent requests', concurrency)}${row('Monthly requests', num(requests))}
+      ${row('Monthly input tokens', num(input / 1e6) + 'M')}${row('Monthly output tokens', num(output / 1e6) + 'M')}</table>
+  </section>`;
+  bindChart(results);
+}
+form.addEventListener('input',update);form.addEventListener('change',update);form.addEventListener('reset',()=>setTimeout(update,0));document.querySelector('#print').onclick=()=>window.print();document.querySelector('#export').onclick=()=>{if(!scenario)return;const url=URL.createObjectURL(new Blob([JSON.stringify(scenario,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='llm-scenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};document.querySelector('#import').onclick=()=>document.querySelector('#file').click();document.querySelector('#file').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!data.inputs||typeof data.inputs!=='object')throw Error('Missing inputs');for(const [,fields] of groups)for(const [id] of fields){if(Object.hasOwn(data.inputs,id))form.elements[id].value=data.inputs[id];}for(const [id] of infrastructure){const localId=localField(id);if(Object.hasOwn(data.inputs,id)&&!Object.hasOwn(data.inputs,localId))form.elements[localId].value=data.inputs[id];}update();document.querySelector('#status').textContent='Scenario imported. Check inputs before using estimates.';}catch(err){document.querySelector('#status').textContent='Could not import scenario: '+err.message;}e.target.value='';};update();
 </script></body></html>
