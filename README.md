@@ -7,7 +7,7 @@ Publish a self-contained HTML page at a stable URL and keep every published revi
 Requires Go 1.27.1 or later.
 
 ```sh
-go run . -addr 127.0.0.1:8080 -db storage.sqlite
+make run
 ```
 
 Open [the management UI](http://127.0.0.1:8080/manage), enter a path such as
@@ -84,5 +84,9 @@ storage, and form submissions are unavailable in hosted documents.
 
 ## Develop
 
-Run `go test ./...`. After editing queries or migrations in `db/`, regenerate the Go
-query bindings with `sqlc generate` (sqlc v1.31.1).
+Run `make test` for Go tests or `make check` for tests, module tidiness, vet and
+linting. Install `golangci-lint` v2.13.2 on your PATH to match CI.
+
+After editing queries or migrations in `db/`, run `make generate` with sqlc v1.31.1.
+Use `make help` to list targets. To override server defaults, pass flags with
+`make run ARGS="-addr 127.0.0.1:8081 -db dev.sqlite"`.
