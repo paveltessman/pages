@@ -17,7 +17,13 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	closeDB := func(db io.Closer) {
+		t.Helper()
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	defer closeDB(conn)
 	handler := newHandler(conn)
 	request := func(method, path string, form url.Values, origin string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -77,7 +83,7 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reopened.Close()
+	defer closeDB(reopened)
 	handler = newHandler(reopened)
 	live = request("GET", publicURL, nil, "")
 	checkStatus(live, http.StatusOK)

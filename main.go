@@ -40,7 +40,7 @@ func openDB(ctx context.Context, path string) (*sql.DB, error) {
 	conn.SetMaxOpenConns(1)
 	migrationDir, err := fs.Sub(migrations, "db/migrations")
 	if err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, migrationDir, goose.WithDisableGlobalRegistry(true))
@@ -48,7 +48,7 @@ func openDB(ctx context.Context, path string) (*sql.DB, error) {
 		_, err = provider.Up(ctx)
 	}
 	if err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	return conn, nil
@@ -65,7 +65,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	server := &http.Server{
 		Addr:              *addr,
