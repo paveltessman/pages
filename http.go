@@ -193,7 +193,7 @@ func (a app) create(r *http.Request, params db.PublishVersionParams) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	queries := a.db.WithTx(tx)
 	if _, err := queries.CreatePage(ctx, params.Slug); err != nil {
 		return err
