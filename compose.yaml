@@ -1,0 +1,11 @@
+services:
+  pages:
+    image: ghcr.io/paveltessman/pages:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - pages-data:/data
+
+volumes:
+  pages-data:
