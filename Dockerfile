@@ -3,7 +3,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY db/ db/
-COPY *.go manage.html llm-cost-calculator.html ./
+COPY *.go manage.html markdown.html llm-cost-calculator.html ./
 ENV CGO_ENABLED=0
 RUN go test ./...
 ARG TARGETARCH

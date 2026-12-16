@@ -14,4 +14,5 @@ type PageVersion struct {
 	Version     int64
 	Source      string
 	PublishedAt string
+	Format      string
 }

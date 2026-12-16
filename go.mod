@@ -4,6 +4,7 @@ go 1.27.1
 
 require (
 	github.com/pressly/goose/v3 v3.29.0
+	github.com/yuin/goldmark v1.8.2
 	modernc.org/sqlite v1.60.1
 )
 

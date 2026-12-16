@@ -34,6 +34,7 @@ type editor struct {
 	Versions []db.ListVersionsRow
 	Slug     string
 	Source   string
+	Format   string
 	Error    string
 	Version  int64
 	History  bool
@@ -88,7 +89,7 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 		pageError(w, r, err)
 		return
 	}
-	view := editor{Slug: slug, Source: latest.Source, Version: latest.Version}
+	view := editor{Slug: slug, Format: latest.Format, Source: latest.Source, Version: latest.Version}
 	if version := r.URL.Query().Get("version"); version != "" {
 		number, err := strconv.ParseInt(version, 10, 64)
 		if err != nil || number < 1 {
@@ -101,6 +102,7 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		view.Source = old.Source
+		view.Format = old.Format
 		view.Version = old.Version
 		view.History = true
 	} else {
@@ -120,7 +122,7 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		var sizeError *http.MaxBytesError
 		if errors.As(err, &sizeError) {
-			http.Error(w, "HTML must be 2 MiB or smaller.", http.StatusRequestEntityTooLarge)
+			http.Error(w, "Source must be 2 MiB or smaller.", http.StatusRequestEntityTooLarge)
 			return
 		}
 		http.Error(w, "Invalid form submission.", http.StatusBadRequest)
@@ -132,14 +134,20 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 	if creating {
 		slug = strings.TrimSpace(r.PostForm.Get("slug"))
 	}
-	view := editor{Slug: slug, Source: source, New: creating}
+	format := r.PostForm.Get("format")
+	if format == "" {
+		format = "html"
+	}
+	view := editor{Slug: slug, Source: source, New: creating, Format: format}
 	switch {
+	case format != "html" && format != "markdown":
+		view.Error = "Choose HTML or Markdown."
 	case !validSlug.MatchString(slug) || len(slug) > 100:
 		view.Error = "Use up to 100 lowercase letters, digits, and single hyphens between words."
 	case strings.TrimSpace(source) == "":
-		view.Error = "Paste the HTML source before publishing."
+		view.Error = "Paste the source before publishing."
 	case len(source) > maxSourceSize:
-		view.Error = "HTML must be 2 MiB or smaller."
+		view.Error = "Source must be 2 MiB or smaller."
 	}
 	ctx := r.Context()
 	if !creating && view.Error != "" {
@@ -160,7 +168,7 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	params := db.PublishVersionParams{Slug: slug, Source: source}
+	params := db.PublishVersionParams{Slug: slug, Source: source, Format: format}
 	if creating {
 		err := a.create(r, params)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -216,6 +224,10 @@ func (a app) hosted(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
+	if version.Format == "markdown" {
+		serveMarkdown(w, r.PathValue("slug"), version.Source)
+		return
+	}
 	_, _ = io.WriteString(w, version.Source)
 }
 

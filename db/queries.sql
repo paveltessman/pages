@@ -2,8 +2,8 @@
 INSERT INTO pages (slug) VALUES (?) ON CONFLICT (slug) DO NOTHING RETURNING id;
 
 -- name: PublishVersion :execrows
-INSERT INTO page_versions (page_id, version, source)
-SELECT p.id, coalesce(max(v.version), 0) + 1, sqlc.arg(source)
+INSERT INTO page_versions (page_id, version, source, format)
+SELECT p.id, coalesce(max(v.version), 0) + 1, sqlc.arg(source), sqlc.arg(format)
 FROM pages p LEFT JOIN page_versions v ON p.id = v.page_id
 WHERE p.slug = sqlc.arg(slug)
 GROUP BY p.id;
@@ -17,11 +17,11 @@ JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ? ORDER BY version DESC;
 
 -- name: LatestVersion :one
-SELECT version, source FROM page_versions
+SELECT version, source, format FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ? ORDER BY version DESC LIMIT 1;
 
 -- name: GetVersion :one
-SELECT version, source FROM page_versions
+SELECT version, source, format FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ? AND version = ?;

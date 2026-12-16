@@ -21,7 +21,7 @@ func (q *Queries) CreatePage(ctx context.Context, slug string) (string, error) {
 }
 
 const getVersion = `-- name: GetVersion :one
-SELECT version, source FROM page_versions
+SELECT version, source, format FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ? AND version = ?
 `
@@ -34,17 +34,18 @@ type GetVersionParams struct {
 type GetVersionRow struct {
 	Version int64
 	Source  string
+	Format  string
 }
 
 func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVersionRow, error) {
 	row := q.db.QueryRowContext(ctx, getVersion, arg.Slug, arg.Version)
 	var i GetVersionRow
-	err := row.Scan(&i.Version, &i.Source)
+	err := row.Scan(&i.Version, &i.Source, &i.Format)
 	return i, err
 }
 
 const latestVersion = `-- name: LatestVersion :one
-SELECT version, source FROM page_versions
+SELECT version, source, format FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ? ORDER BY version DESC LIMIT 1
 `
@@ -52,12 +53,13 @@ WHERE slug = ? ORDER BY version DESC LIMIT 1
 type LatestVersionRow struct {
 	Version int64
 	Source  string
+	Format  string
 }
 
 func (q *Queries) LatestVersion(ctx context.Context, slug string) (LatestVersionRow, error) {
 	row := q.db.QueryRowContext(ctx, latestVersion, slug)
 	var i LatestVersionRow
-	err := row.Scan(&i.Version, &i.Source)
+	err := row.Scan(&i.Version, &i.Source, &i.Format)
 	return i, err
 }
 
@@ -123,20 +125,21 @@ func (q *Queries) ListVersions(ctx context.Context, slug string) ([]ListVersions
 }
 
 const publishVersion = `-- name: PublishVersion :execrows
-INSERT INTO page_versions (page_id, version, source)
-SELECT p.id, coalesce(max(v.version), 0) + 1, ?1
+INSERT INTO page_versions (page_id, version, source, format)
+SELECT p.id, coalesce(max(v.version), 0) + 1, ?1, ?2
 FROM pages p LEFT JOIN page_versions v ON p.id = v.page_id
-WHERE p.slug = ?2
+WHERE p.slug = ?3
 GROUP BY p.id
 `
 
 type PublishVersionParams struct {
 	Source string
+	Format string
 	Slug   string
 }
 
 func (q *Queries) PublishVersion(ctx context.Context, arg PublishVersionParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, publishVersion, arg.Source, arg.Slug)
+	result, err := q.db.ExecContext(ctx, publishVersion, arg.Source, arg.Format, arg.Slug)
 	if err != nil {
 		return 0, err
 	}
