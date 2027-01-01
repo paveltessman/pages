@@ -23,6 +23,7 @@ func TestSiteLanguage(t *testing.T) {
 	a.api("POST", "tags", `{"name":"News"}`, 201, &tag)
 	a.api("PUT", "tags/"+tag.ID+"/translations", `{"language":"ru","name":"Новости","description":"Последние новости"}`, 200, nil)
 	a.api("POST", "pages", `{"slug":"story","title":"Story","tags":["News"],"format":"markdown","source":"Text"}`, 201, nil)
+	a.publishPage("story")
 	var pages []pageSummary
 	a.api("GET", "languages?language=ru", "", 200, &pages)
 	if len(pages) != 1 || pages[0] != (pageSummary{Slug: "story", Title: "Story"}) {

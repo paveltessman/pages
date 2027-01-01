@@ -7,11 +7,21 @@ body {
 #editor {
   --ink: light-dark(#202020, #ededed);
   --accent: var(--color-primary);
+  --accent-fill: light-dark(#e2ebf3, #263747);
+  --accent-text: light-dark(#294761, #d2e4f4);
+  --accent-border: light-dark(#c2d3e2, #40586e);
+  --accent-hover: light-dark(#d3e2ef, #33495d);
+  --hover: light-dark(#eef4f9, #1d2a36);
+  accent-color: var(--accent);
   --line: light-dark(#e3e3e3, #393939);
   --soft: light-dark(#f7f7f7, #151515);
   --quiet: light-dark(#696969, #aeaeae);
   color: var(--ink);
   font: 14px/1.5 var(--font-sans);
+}
+#editor ::selection {
+  background: var(--accent-hover);
+  color: var(--accent-text);
 }
 #editor * {
   box-sizing: border-box;
@@ -50,7 +60,7 @@ body {
 }
 #editor button:hover,
 #editor .button:hover {
-  background: light-dark(#eee, #303030);
+  background: var(--hover);
 }
 #editor button.primary:disabled {
   opacity: 0.6;
@@ -66,13 +76,13 @@ body {
 }
 #editor .new,
 #editor .primary {
-  background: var(--accent);
-  color: var(--surface);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  border-color: var(--accent-border);
 }
 #editor .new:hover,
 #editor .primary:hover {
-  background: light-dark(#333, #ddd);
+  background: var(--accent-hover);
 }
 #editor .workspace {
   display: grid;
@@ -167,11 +177,11 @@ body {
 }
 #editor nav :is(a, button):hover,
 #editor .site:hover {
-  background: light-dark(#eee, #303030);
+  background: var(--hover);
 }
 #editor nav :is(a, button)[aria-current] {
-  color: var(--accent);
-  background: light-dark(#e4e4e4, #383838);
+  color: var(--accent-text);
+  background: var(--accent-fill);
   font-weight: 600;
 }
 #editor .site {
@@ -234,7 +244,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 #editor .home {
@@ -351,9 +361,9 @@ body {
   overflow-wrap: anywhere;
 }
 #editor .chips button[aria-pressed="true"] {
-  background: light-dark(#e4e4e4, #383838);
-  border-color: light-dark(#bbb, #666);
-  color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
 }
 #editor .chips svg {
   width: 13px;
@@ -373,8 +383,8 @@ body {
 #editor [role="alert"] {
   padding: 10px 3vw;
   margin: 0;
-  color: var(--accent);
-  background: light-dark(#eee, #303030);
+  color: var(--accent-text);
+  background: var(--hover);
 }
 #editor [role="alert"],
 #editor .over {
@@ -551,7 +561,6 @@ body {
   flex: none;
   width: 16px;
   height: 16px;
-  accent-color: var(--accent);
 }
 @media (min-width: 721px) {
   #editor .library .search:first-child {

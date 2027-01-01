@@ -370,7 +370,7 @@ function Editor({
   const [busy, setBusy] = useState(false);
   const { feedback, clear, clearNotice, setError, setNotice } = useFeedback(
     new URLSearchParams(location.search).get("published") === "created"
-      ? "Page published."
+      ? "Page created."
       : "",
   );
   const [selectedRevision, setSelectedRevision] = useState(revision);
@@ -449,10 +449,10 @@ function Editor({
         p.slug === slug ? { ...p, unpublished: !unpublished } : p,
       ),
     });
-    setNotice(unpublished ? "Page republished." : "Page unpublished.");
+    setNotice(unpublished ? "Page published." : "Page unpublished.");
   }
 
-  async function publish() {
+  async function savePage() {
     const payload = {
       slug,
       title: titleChanged ? title : undefined,
@@ -587,10 +587,10 @@ function Editor({
                 <button
                   className="primary"
                   disabled={busy || bytes > limit}
-                  onClick={() => run(publish)}
+                  onClick={() => run(savePage)}
                 >
                   <Upload />
-                  {initial ? "Save" : "Publish page"}
+                  {initial ? "Save" : "Create"}
                 </button>
               </div>
             </div>
@@ -600,11 +600,11 @@ function Editor({
               <section>
                 <h2>{unpublished ? "Unpublished" : "Published"}</h2>
                 <button onClick={() => run(toggleVisibility)}>
-                  {unpublished ? "Republish page" : "Unpublish page"}
+                  {unpublished ? "Publish page" : "Unpublish page"}
                 </button>
                 <small>
                   {unpublished
-                    ? "Republishing shows the latest saved version in each enabled language."
+                    ? "Publishing shows the latest saved version in each enabled language."
                     : "Unpublishing hides all translations and keeps version history."}
                   {isHome && " While hidden, the home page shows the page list."}
                 </small>
@@ -675,7 +675,7 @@ function Editor({
               <small>
                 {initial
                   ? "Changes save immediately."
-                  : "Saved on first publish."}{" "}
+                  : "Saved when you create the page."}{" "}
                 Shared by all translations.
               </small>
             </section>
@@ -739,7 +739,7 @@ function Editor({
                   </button>
                 ))
               ) : (
-                <small>History starts when you publish.</small>
+                <small>History starts when you create the page.</small>
               )}
             </section>
           </aside>

@@ -73,6 +73,8 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	form := url.Values{"slug": {slug}, "source": {string(sample)}}
 	checkStatus(request("POST", "/manage", form, ""), http.StatusSeeOther)
 	checkStatus(request("POST", "/manage", form, ""), http.StatusConflict)
+	checkStatus(request("GET", publicURL, nil, ""), http.StatusNotFound)
+	a.publishPage(slug)
 
 	live := request("GET", publicURL, nil, "")
 	checkStatus(live, http.StatusOK)

@@ -14,13 +14,14 @@ make run
 
 Open [the management UI](http://127.0.0.1:8080/manage), enter a path such as
 `llm-cost-calculator`, select **HTML**, and paste an HTML document. You can try the
-[sample calculator](llm-cost-calculator.html). Publish the page and share its
+[sample calculator](llm-cost-calculator.html). Choose **Create** to save the first version privately.
+Choose **Publish page** when you’re ready to share its
 `/public/llm-cost-calculator` URL. Open the page in the management UI to publish a new
 version or view earlier source under **Version history**.
 
 Choose **Unpublish page** to hide all translations from listings and make public
 links return 404. You can still edit the page and click **Save**. Choose
-**Republish page** to restore the latest saved versions at the same URLs.
+**Publish page** to restore the latest saved versions at the same URLs.
 While the selected home page is hidden, visitors see the public page list.
 
 For Markdown, choose **Markdown** under **Format**, paste the text, publish, and open the public URL. Pages follows your system theme until you switch modes. The choice is saved in this browser and shared across the editor and public pages. Custom HTML can respond to the selected theme with `prefers-color-scheme`. Use **Print** for a light, document-only printout. Goldmark renders GitHub-flavored Markdown, including tables and task lists. Embedded HTML is disabled. Each revision keeps its original source and format.
@@ -33,7 +34,7 @@ For Markdown, choose **Markdown** under **Format**, paste the text, publish, and
    The reader's selection controls navigation, tools, tag translations and page versions.
 2. Create tags in **Manage tags**. In the page editor, search and select
    existing tags. Changes save immediately across translations without creating
-   a revision. New pages save their tags on first publish.
+   a revision. New pages save their tags when you click **Create**.
    Choose **Edit** on a tag and switch languages to edit names and descriptions.
    **Save changes** saves all edited languages together.
    Missing translations use the original tag text. Renaming changes
@@ -46,7 +47,7 @@ For Markdown, choose **Markdown** under **Format**, paste the text, publish, and
    Reader language choices persist across the public site in a cookie.
    Missing translations use the original language if enabled, then the first
    available language by code. Language drafts are held
-   in memory while switching between them. Publish before leaving the editor.
+   in memory while switching between them. Save before leaving the editor.
 4. Choose **Set as home page** on a published page to redirect `/` to it.
    Until a home page is selected, the root lists all published pages.
 5. Select a version to inspect it. **Copy to editor** puts its source and

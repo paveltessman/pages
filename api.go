@@ -56,7 +56,7 @@ func apiError(w http.ResponseWriter, err error) {
 	case errors.Is(err, sql.ErrNoRows), errors.Is(err, pages.ErrPageNotFound):
 		problem(w, 404, "Page or revision not found.")
 	case errors.Is(err, pages.ErrSlugTaken):
-		problem(w, 409, "That path is already published.")
+		problem(w, 409, "That path is already in use.")
 	case errors.As(err, &invalid):
 		problem(w, 422, invalid.Error())
 	default:

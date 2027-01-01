@@ -48,8 +48,8 @@ func (q *Queries) ClearPageTags(ctx context.Context, slug string) error {
 }
 
 const createPage = `-- name: CreatePage :one
-INSERT INTO pages (slug, default_language)
-VALUES (?1, coalesce(nullif(CAST(?2 AS TEXT), ''), (SELECT code FROM languages WHERE enabled ORDER BY code='en' DESC, code LIMIT 1)))
+INSERT INTO pages (slug, default_language, unpublished)
+VALUES (?1, coalesce(nullif(CAST(?2 AS TEXT), ''), (SELECT code FROM languages WHERE enabled ORDER BY code='en' DESC, code LIMIT 1)), true)
 ON CONFLICT (slug) DO NOTHING RETURNING id
 `
 

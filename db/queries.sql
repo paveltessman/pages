@@ -1,6 +1,6 @@
 -- name: CreatePage :one
-INSERT INTO pages (slug, default_language)
-VALUES (sqlc.arg(slug), coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), (SELECT code FROM languages WHERE enabled ORDER BY code='en' DESC, code LIMIT 1)))
+INSERT INTO pages (slug, default_language, unpublished)
+VALUES (sqlc.arg(slug), coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), (SELECT code FROM languages WHERE enabled ORDER BY code='en' DESC, code LIMIT 1)), true)
 ON CONFLICT (slug) DO NOTHING RETURNING id;
 
 -- name: PublishVersion :execrows

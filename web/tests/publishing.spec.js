@@ -19,6 +19,10 @@ test("publish a multilingual site and isolate HTML", async ({
   await page.getByLabel("Search tags").fill("NEWS");
   const news = page.getByRole("checkbox", { name: "News & notes" });
   await news.check();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(news).toHaveCSS("accent-color", "rgb(150, 184, 213)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(news).toHaveCSS("accent-color", "rgb(72, 105, 134)");
   await expect(page.getByText("News & notes", { exact: true })).toHaveCount(1);
   await news.uncheck();
   await expect(news).not.toBeChecked();
@@ -30,8 +34,11 @@ test("publish a multilingual site and isolate HTML", async ({
   await page.locator("#source").fill("# Hello");
   await expect(button("Preview")).toHaveCount(0);
   await expect(
-    page.locator(".footer").getByRole("button", { name: "Publish page" }),
+    page.locator(".footer").getByRole("button", { name: "Create", exact: true }),
   ).toBeVisible();
+  await button("Create").click();
+  await page.getByText("Page created.").waitFor();
+  expect((await page.request.get("/public/hello")).status()).toBe(404);
   await button("Publish page").click();
   await page.getByText("Page published.").waitFor();
   await button("Set as home page").click();
@@ -101,13 +108,13 @@ test("theme follows the system until changed and syncs across pages", async ({
   const source = page.locator("#editor #source");
   await expect(source).toHaveCSS("background-color", "rgb(0, 0, 0)");
   const newPage = page.locator("#editor .new");
-  const publish = page.locator("#editor .primary");
-  await expect(newPage).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(publish).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  const create = page.locator("#editor .primary");
+  await expect(newPage).toHaveCSS("background-color", "rgb(38, 55, 71)");
+  await expect(create).toHaveCSS("background-color", "rgb(38, 55, 71)");
   await page.emulateMedia({ colorScheme: "light" });
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(newPage).toHaveCSS("background-color", "rgb(0, 0, 0)");
-  await expect(publish).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(newPage).toHaveCSS("background-color", "rgb(226, 235, 243)");
+  await expect(create).toHaveCSS("background-color", "rgb(226, 235, 243)");
   await expect(page.locator(".topbar > :last-child")).toHaveId("theme");
   await expect(page.locator("#theme span:visible")).toHaveCSS(
     "mask-image",
@@ -167,7 +174,7 @@ test("keep the editor visible until the next page is ready", async ({
   }
 
   const { pending } = await pauseCatalog();
-  await page.getByRole("button", { name: "Publish page" }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   const publish = await pending;
   await expect(page.locator("#source")).toHaveValue("Still here");
   await expect(page.locator("#loading")).toHaveCount(0);
@@ -236,6 +243,7 @@ test("only the home page has a home icon in the sidebar", async ({
     expect(response.status()).toBe(201);
   }
   await page.goto("/manage/welcome");
+  await page.getByRole("button", { name: "Publish page", exact: true }).click();
   await page.getByRole("button", { name: "Set as home page" }).click();
   const sidebar = page.getByRole("navigation", { name: "All pages" });
   const marked = sidebar.locator('a:has([aria-label="Home page"])');
@@ -320,6 +328,7 @@ test("manage languages and persist the reader choice across tags", async ({
       format: "markdown",
     },
   });
+  await page.request.put("/manage/api/pages/reports/visibility", { data: { unpublished: false } });
   await page.goto("/manage?section=languages");
   await expect(page.getByText("Add language")).toHaveCount(0);
   const settings = page.getByRole("main");
@@ -428,6 +437,7 @@ test("save while unpublished and restore the latest version", async ({ page }) =
     data: { slug: "hidden-story", format: "markdown", source: "First" },
   });
   await page.goto("/manage/hidden-story");
+  await button("Publish page").click();
   await button("Unpublish page").click();
   await expect(button("Save")).toBeEnabled();
   await page.reload();
@@ -443,7 +453,7 @@ test("save while unpublished and restore the latest version", async ({ page }) =
   await request.continue();
   await expect(page.getByRole("status")).toHaveText("Version 2 saved.");
   expect((await page.request.get("/public/hidden-story")).status()).toBe(404);
-  await button("Republish page").click();
+  await button("Publish page").click();
   await expect(button("Unpublish page")).toBeEnabled();
   await page.goto("/public/hidden-story");
   await expect(page.getByText("Updated story")).toBeVisible();

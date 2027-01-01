@@ -30,6 +30,11 @@ func (a *testApp) api(method, path, body string, status int, out any) {
 	}
 }
 
+func (a *testApp) publishPage(slug string) {
+	a.t.Helper()
+	a.api("PUT", "pages/"+slug+"/visibility", `{"unpublished":false}`, 200, nil)
+}
+
 func TestEditorAPI(t *testing.T) {
 	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
 	var catalog struct {
@@ -44,6 +49,7 @@ func TestEditorAPI(t *testing.T) {
 	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
 	const create = `{"slug":"api","title":"API guide","language":"en","format":"markdown","source":"# One","tags":["blog"]}`
 	a.api("POST", "pages", create, 201, nil)
+	a.publishPage("api")
 	a.api("POST", "pages", create, 409, nil)
 	a.checkStatus(a.request("GET", "/manage/api", nil, ""), 200)
 	a.api("POST", "pages/api/versions", `{"language":"ru","format":"html","source":"<p>Привет</p>"}`, 201, nil)
@@ -141,6 +147,7 @@ func TestManageTags(t *testing.T) {
 	a.api("POST", "pages", `{"slug":"post","format":"markdown","source":"Hello","tags":["blog","notes"]}`, 422, nil)
 	a.api("POST", "tags", `{"name":"notes"}`, 201, nil)
 	a.api("POST", "pages", `{"slug":"post","format":"markdown","source":"Hello","tags":["blog","notes"]}`, 201, nil)
+	a.publishPage("post")
 	a.api("PUT", path, `{"name":"notes"}`, 409, nil)
 	a.api("PUT", path, `{"name":"news","description":"<stories>"}`, 200, nil)
 	var tags []tagDetail
@@ -175,6 +182,7 @@ func TestPageVisibility(t *testing.T) {
 	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
 	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
 	a.api("POST", "pages", `{"slug":"story","format":"html","source":"first","tags":["blog"]}`, 201, nil)
+	a.publishPage("story")
 	a.api("PUT", "home", `{"slug":"story"}`, 200, nil)
 	const path = "pages/story/visibility"
 	a.api("PUT", path, `{}`, 400, nil)

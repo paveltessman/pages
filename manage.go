@@ -95,7 +95,7 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, location, http.StatusSeeOther)
 	case errors.Is(err, pages.ErrSlugTaken):
-		http.Error(w, "That path is already published. Open it from the page list to edit it.", http.StatusConflict)
+		http.Error(w, "That path is already in use. Open it from the page list to edit it.", http.StatusConflict)
 	case errors.Is(err, pages.ErrPageNotFound):
 		http.NotFound(w, r)
 	case errors.As(err, &invalid):
