@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"database/sql"
 	"errors"
@@ -15,7 +16,8 @@ import (
 
 type reader struct {
 	Title, Slug, Language, Tag, Article, Frame string
-	Tags, Languages, Pages                     []string
+	Pages                                      []db.ListPagesRow
+	Tags, Languages                            []string
 }
 
 func (a app) home(w http.ResponseWriter, r *http.Request) {
@@ -29,26 +31,30 @@ func (a app) home(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	slugs, err := a.db.ListPages(r.Context())
+	entries, err := a.db.ListPages(r.Context(), "")
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	a.renderPublic(w, r, reader{Title: "Pages", Pages: slugs})
+	a.renderPublic(w, r, reader{Title: "Pages", Pages: entries})
 }
 
 func (a app) tag(w http.ResponseWriter, r *http.Request) {
 	tag := r.URL.Query().Get("tag")
-	slugs, err := a.db.ListTaggedPages(r.Context(), tag)
+	if tag == "" {
+		http.NotFound(w, r)
+		return
+	}
+	entries, err := a.db.ListPages(r.Context(), tag)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	if len(slugs) == 0 {
+	if len(entries) == 0 {
 		http.NotFound(w, r)
 		return
 	}
-	a.renderPublic(w, r, reader{Title: tag, Tag: tag, Pages: slugs})
+	a.renderPublic(w, r, reader{Title: tag, Tag: tag, Pages: entries})
 }
 
 func (a app) publicPage(w http.ResponseWriter, r *http.Request) {
@@ -59,7 +65,7 @@ func (a app) publicPage(w http.ResponseWriter, r *http.Request) {
 		pageError(w, r, err)
 		return
 	}
-	page := reader{Title: slug, Slug: slug, Language: v.Language}
+	page := reader{Title: cmp.Or(v.Title, slug), Slug: slug, Language: v.Language}
 	page.Languages, err = a.db.ListLanguages(ctx, slug)
 	if err != nil {
 		internalError(w, err)

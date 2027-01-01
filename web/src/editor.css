@@ -248,6 +248,9 @@ body {
   display: block;
   font-weight: 400;
 }
+#editor #title {
+  margin: 7px 0 25px;
+}
 #editor .paper {
   display: flex;
   flex-direction: column;
@@ -258,7 +261,7 @@ body {
   min-height: 390px;
   box-shadow: 0 2px 6px #00000006;
 }
-#editor small + .paper {
+#editor small + label[for="title"] {
   margin-top: 25px;
 }
 #editor .paper .row {

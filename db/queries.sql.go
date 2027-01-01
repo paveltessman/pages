@@ -56,7 +56,7 @@ func (q *Queries) CreatePage(ctx context.Context, arg CreatePageParams) (string,
 }
 
 const getVersion = `-- name: GetVersion :one
-SELECT version, source, format, language, default_language FROM page_versions
+SELECT title, version, source, format, language, default_language FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ?1 AND version = ?2
   AND language = coalesce(nullif(CAST(?3 AS TEXT), ''), default_language)
@@ -69,6 +69,7 @@ type GetVersionParams struct {
 }
 
 type GetVersionRow struct {
+	Title           string
 	Version         int64
 	Source          string
 	Format          string
@@ -80,6 +81,7 @@ func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVers
 	row := q.db.QueryRowContext(ctx, getVersion, arg.Slug, arg.Version, arg.Language)
 	var i GetVersionRow
 	err := row.Scan(
+		&i.Title,
 		&i.Version,
 		&i.Source,
 		&i.Format,
@@ -90,7 +92,7 @@ func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVers
 }
 
 const latestVersion = `-- name: LatestVersion :one
-SELECT version, source, format, language FROM page_versions
+SELECT title, version, source, format, language FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ?1
   AND language = coalesce(nullif(CAST(?2 AS TEXT), ''), default_language)
@@ -103,6 +105,7 @@ type LatestVersionParams struct {
 }
 
 type LatestVersionRow struct {
+	Title    string
 	Version  int64
 	Source   string
 	Format   string
@@ -113,6 +116,7 @@ func (q *Queries) LatestVersion(ctx context.Context, arg LatestVersionParams) (L
 	row := q.db.QueryRowContext(ctx, latestVersion, arg.Slug, arg.Language)
 	var i LatestVersionRow
 	err := row.Scan(
+		&i.Title,
 		&i.Version,
 		&i.Source,
 		&i.Format,
@@ -178,50 +182,29 @@ func (q *Queries) ListPageTags(ctx context.Context, slug string) ([]string, erro
 }
 
 const listPages = `-- name: ListPages :many
-SELECT slug FROM pages ORDER BY slug
+SELECT slug, title FROM pages
+WHERE CAST(?1 AS TEXT) = '' OR id IN (SELECT page_id FROM page_tags WHERE tag = ?1)
+ORDER BY slug
 `
 
-func (q *Queries) ListPages(ctx context.Context) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listPages)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var slug string
-		if err := rows.Scan(&slug); err != nil {
-			return nil, err
-		}
-		items = append(items, slug)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type ListPagesRow struct {
+	Slug  string
+	Title string
 }
 
-const listTaggedPages = `-- name: ListTaggedPages :many
-SELECT slug FROM pages JOIN page_tags ON pages.id = page_tags.page_id
-WHERE tag = ? ORDER BY slug
-`
-
-func (q *Queries) ListTaggedPages(ctx context.Context, tag string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listTaggedPages, tag)
+func (q *Queries) ListPages(ctx context.Context, tag string) ([]ListPagesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPages, tag)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []ListPagesRow
 	for rows.Next() {
-		var slug string
-		if err := rows.Scan(&slug); err != nil {
+		var i ListPagesRow
+		if err := rows.Scan(&i.Slug, &i.Title); err != nil {
 			return nil, err
 		}
-		items = append(items, slug)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -354,4 +337,18 @@ func (q *Queries) SetMainPage(ctx context.Context, slug string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setPageTitle = `-- name: SetPageTitle :exec
+UPDATE pages SET title = ?1 WHERE slug = ?2
+`
+
+type SetPageTitleParams struct {
+	Title string
+	Slug  string
+}
+
+func (q *Queries) SetPageTitle(ctx context.Context, arg SetPageTitleParams) error {
+	_, err := q.db.ExecContext(ctx, setPageTitle, arg.Title, arg.Slug)
+	return err
 }

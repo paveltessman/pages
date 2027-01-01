@@ -2,6 +2,7 @@ package main
 
 import "net/url"
 import "strconv"
+import "cmp"
 
 templ publicDocument(page reader, nonce string) {
 	<!DOCTYPE html>
@@ -38,15 +39,15 @@ templ publicDocument(page reader, nonce string) {
 			if page.Slug=="" {
 				<main class="index">
 					<h1>{ page.Title }</h1>
-					for _, slug:=range page.Pages {
-						<a href={ "/public/" + slug }>{ slug }<span aria-hidden="true">↗</span></a>
+					for _, entry:=range page.Pages {
+						<a href={ "/public/" + entry.Slug }>{ cmp.Or(entry.Title, entry.Slug) }<span aria-hidden="true">↗</span></a>
 					}
 					if len(page.Pages)==0 {
 						<p>No pages published yet.</p>
 					}
 				</main>
 			} else if page.Frame!="" {
-				<iframe title={ page.Slug } sandbox="allow-scripts" referrerpolicy="no-referrer" src={ page.Frame }></iframe>
+				<iframe title={ page.Title } sandbox="allow-scripts" referrerpolicy="no-referrer" src={ page.Frame }></iframe>
 			} else {
 				<main lang={ page.Language }>
 					@templ.Raw(page.Article)

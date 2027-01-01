@@ -59,8 +59,11 @@ func TestUpgradeSite(t *testing.T) {
 	if _, err := provider.Down(ctx); err == nil {
 		t.Fatal("downgrade would discard translations")
 	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
 	v, err := q.LatestVersion(ctx, LatestVersionParams{Slug: "post"})
-	if err != nil || v.Version != 2 || v.Source != "# Next" {
+	if err != nil || v.Title != "" || v.Version != 2 || v.Source != "# Next" {
 		t.Fatalf("default: %+v %v", v, err)
 	}
 }

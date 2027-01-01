@@ -78,9 +78,14 @@ func decodeJSON[T any](w http.ResponseWriter, r *http.Request, dst *T) bool {
 	return false
 }
 
+type pageSummary struct {
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
+}
+
 func (a app) catalog(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	slugs, err := a.db.ListPages(ctx)
+	entries, err := a.db.ListPages(ctx, "")
 	if err != nil {
 		apiError(w, err)
 		return
@@ -95,7 +100,11 @@ func (a app) catalog(w http.ResponseWriter, r *http.Request) {
 		apiError(w, err)
 		return
 	}
-	respond(w, 200, map[string]any{"pages": append([]string{}, slugs...), "tags": append([]string{}, tags...), "home": home})
+	items := make([]pageSummary, len(entries))
+	for i, entry := range entries {
+		items[i] = pageSummary{Slug: entry.Slug, Title: entry.Title}
+	}
+	respond(w, 200, map[string]any{"pages": items, "tags": append([]string{}, tags...), "home": home})
 }
 
 type revision struct {
@@ -105,6 +114,7 @@ type revision struct {
 
 type editorPage struct {
 	Slug            string     `json:"slug"`
+	Title           string     `json:"title"`
 	Language        string     `json:"language"`
 	DefaultLanguage string     `json:"defaultLanguage"`
 	Languages       []string   `json:"languages"`
@@ -145,6 +155,7 @@ func (a app) readPage(w http.ResponseWriter, r *http.Request) {
 		apiError(w, err)
 		return
 	}
+	page.Title = row.Title
 	page.Version, page.Source, page.Format = row.Version, row.Source, row.Format
 	page.Language, page.DefaultLanguage = row.Language, row.DefaultLanguage
 	for _, v := range versions {
@@ -167,6 +178,7 @@ func (a app) readPage(w http.ResponseWriter, r *http.Request) {
 func (a app) writePage(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Slug     string   `json:"slug"`
+		Title    *string  `json:"title"`
 		Language string   `json:"language"`
 		Format   string   `json:"format"`
 		Source   string   `json:"source"`
@@ -175,7 +187,7 @@ func (a app) writePage(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	input := pages.PublishInput{Slug: body.Slug, Language: body.Language, Source: body.Source, Format: body.Format, Tags: body.Tags}
+	input := pages.PublishInput{Title: body.Title, Slug: body.Slug, Language: body.Language, Source: body.Source, Format: body.Format, Tags: body.Tags}
 	var err error
 	if slug := r.PathValue("slug"); slug != "" {
 		if body.Slug != "" && body.Slug != slug {

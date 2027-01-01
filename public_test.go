@@ -109,3 +109,24 @@ func TestPublicSite(t *testing.T) {
 		t.Fatal("missing script")
 	}
 }
+
+func TestPageTitle(t *testing.T) {
+	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	a.api("POST", "pages", `{"slug":"notes","title":"  Field & Forest  ","format":"markdown","source":"Hello","tags":["blog"]}`, 201, nil)
+	a.api("POST", "pages/notes/versions", `{"language":"fr","format":"html","source":"Bonjour"}`, 201, nil)
+	a.api("POST", "pages", `{"slug":"untitled","title":"  ","format":"html","source":"Hello"}`, 201, nil)
+	for path, want := range map[string]string{
+		"/public/notes":             "<title>Field &amp; Forest</title>",
+		"/public/notes?language=fr": "<title>Field &amp; Forest</title>",
+		"/public/untitled":          "<title>untitled</title>",
+		"/tags?tag=blog":            `href="/public/notes">Field &amp; Forest<`,
+		"/":                         `href="/public/notes">Field &amp; Forest<`,
+	} {
+		w := a.request("GET", path, nil, "")
+		a.checkStatus(w, 200)
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("%s missing %q", path, want)
+		}
+	}
+	a.checkStatus(a.request("GET", "/tags", nil, ""), 404)
+}

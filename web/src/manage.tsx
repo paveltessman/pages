@@ -28,8 +28,10 @@ const size = (source: string) => new TextEncoder().encode(source).length;
 
 function Library({ catalog, current }: { catalog: Catalog; current: string }) {
   const [query, search] = useState("");
-  const pages = catalog.pages.filter((p) =>
-    p.includes(query.trim().toLowerCase()),
+  const term = query.trim().toLowerCase();
+  const pages = catalog.pages.filter(
+    ({ slug, title }) =>
+      title.toLowerCase().includes(term) || slug.toLowerCase().includes(term),
   );
   return (
     <aside className="library">
@@ -45,7 +47,7 @@ function Library({ catalog, current }: { catalog: Catalog; current: string }) {
         <Search />
         <Input
           type="search"
-          placeholder="Find a page"
+          placeholder="Title or slug"
           aria-label="Find a page"
           value={query}
           onChange={(e) => search(e.target.value)}
@@ -55,15 +57,16 @@ function Library({ catalog, current }: { catalog: Catalog; current: string }) {
         Published <span>{catalog.pages.length}</span>
       </h2>
       <nav aria-label="Published pages">
-        {pages.map((p) => (
+        {pages.map(({ slug, title }) => (
           <a
-            key={p}
-            href={"/manage/" + p}
-            aria-current={current === p ? "page" : undefined}
+            key={slug}
+            href={"/manage/" + slug}
+            title={slug}
+            aria-current={current === slug ? "page" : undefined}
           >
             <FileText />
-            <span>{p}</span>
-            {p === catalog.home && <House aria-label="Home page" />}
+            <span>{title || slug}</span>
+            {slug === catalog.home && <House aria-label="Home page" />}
           </a>
         ))}
         {!pages.length && (
@@ -141,6 +144,8 @@ function Editor({
 }) {
   const [catalog, setCatalog] = useState(site);
   const [slug, setSlug] = useState(initial?.slug ?? "");
+  const savedTitle = useRef(initial?.title ?? "");
+  const [title, setTitle] = useState(initial?.title ?? "");
   const [language, setLanguage] = useState(initial?.language ?? "");
   const [languages, setLanguages] = useState(initial?.languages ?? []);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(
@@ -165,7 +170,8 @@ function Editor({
   const tagsChanged =
     tag.trim() !== "" ||
     JSON.stringify(tags) !== JSON.stringify(catalogTags.current);
-  const dirty = Object.values(drafts).some((d) => d.dirty) || tagsChanged;
+  const titleChanged = title !== savedTitle.current;
+  const dirty = Object.values(drafts).some((d) => d.dirty) || tagsChanged || titleChanged;
   const path = "/public/" + slug + "?language=" + encodeURIComponent(language);
 
   const [opening, setOpening] = useState(false);
@@ -262,6 +268,7 @@ function Editor({
     const next = [...new Set([...tags, tag.trim()].filter(Boolean))];
     const payload = {
       slug,
+      title: titleChanged ? title : undefined,
       language,
       format: draft.format,
       source: draft.source,
@@ -277,6 +284,9 @@ function Editor({
     setNotice("Published. Updating version history…");
     const page = await readPage(slug, language);
     setDrafts({ ...drafts, [key]: { ...page, page } });
+    savedTitle.current = page.title;
+    setTitle(page.title);
+    document.title = (page.title || slug) + " · Pages";
     setLanguages(page.languages);
     setTags(page.tags);
     setTag("");
@@ -326,7 +336,7 @@ function Editor({
             <FileText />
             Pages
             <ChevronRight />
-            <strong>{initial ? slug : "New page"}</strong>
+            <strong>{initial ? title || slug : "New page"}</strong>
           </div>
           <div className="actions">
             <button id="theme" type="button">
@@ -356,7 +366,7 @@ function Editor({
           <section className="writing">
             {initial ? (
               <div className="row heading">
-                <h1>{slug}</h1>
+                <h1>{title || slug}</h1>
                 {draft.page && (
                   <a href={path} target="_blank" rel="noreferrer">
                     View page <ArrowUpRight />
@@ -382,6 +392,13 @@ function Editor({
                 </small>
               </>
             )}
+            <label htmlFor="title">Page title</label>
+            <Input
+              id="title"
+              placeholder="Defaults to the page path"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
             <div className="paper">
               <div className="row">
                 <label htmlFor="source">Source</label>
@@ -410,7 +427,7 @@ function Editor({
               />
               <div className="row footer">
                 <span>
-                  {draft.dirty
+                  {draft.dirty || titleChanged
                     ? "Unpublished changes"
                     : draft.page
                       ? "Version " + draft.page.version
@@ -638,7 +655,7 @@ function showEditor(data: Awaited<ReturnType<typeof loadEditor>>) {
   currentURL = location.href;
   entry = history.state;
   root.dataset.slug = data.initial?.slug ?? "";
-  document.title = (data.initial?.slug ?? "New page") + " · Pages";
+  document.title = (data.initial?.title || data.initial?.slug || "New page") + " · Pages";
   app.render(
     <Editor key={navigationId} {...data} limit={Number(root.dataset.limit)} />,
   );

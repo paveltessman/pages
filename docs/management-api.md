@@ -10,7 +10,7 @@ API responses use JSON with `Cache-Control: no-store`.
 
 | Method and path | Result |
 | --- | --- |
-| GET `/pages` | 200 with sorted slug and tag arrays and the selected home slug, e.g. `{"pages":["notes"],"tags":["blog"],"home":""}`. Empty home means unset. |
+| GET `/pages` | 200 with pages sorted by slug, sorted tags and the selected home slug, e.g. `{"pages":[{"slug":"notes","title":"Field notes"}],"tags":["blog"],"home":""}`. Empty home means unset. |
 | GET `/pages/{slug}` | 200 with editor data. Optional query parameters are `language` and `version`. |
 | POST `/pages` | Create a page and first revision. Returns 201 with `{"slug":"notes"}`. |
 | POST `/pages/{slug}/versions` | Publish a revision or add a translation. Returns 201 with the slug. |
@@ -22,8 +22,10 @@ API responses use JSON with `Cache-Control: no-store`.
 Example body for POST `/pages`
 
 ```json
-{"slug":"notes","language":"en","format":"markdown","source":"# Notes","tags":["blog"]}
+{"slug":"notes","title":"Field notes","language":"en","format":"markdown","source":"# Notes","tags":["blog"]}
 ```
+
+The optional `title` is shared across translations and revisions. Omit it on revision requests to preserve the current title. Send an empty string to display the slug again.
 
 For POST `/pages/notes/versions`, omit the slug or match the URL. Send the
 complete source and format (`markdown` or `html`) on each write. Source must
@@ -46,6 +48,7 @@ GET `/pages/notes?language=ru&version=1` returns a document like this.
 ```json
 {
   "slug": "notes",
+  "title": "Field notes",
   "language": "ru",
   "defaultLanguage": "en",
   "languages": ["en", "ru"],

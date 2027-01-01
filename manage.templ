@@ -3,14 +3,14 @@ package main
 import "cmp"
 import "strconv"
 
-templ manageDocument(slug string, sourceLimit int) {
+templ manageDocument(slug, title string, sourceLimit int) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<script src="/assets/reader.js"></script>
-			<title>{ cmp.Or(slug, "New page") + " · Pages" }</title>
+			<title>{ cmp.Or(title, slug, "New page") + " · Pages" }</title>
 			<link rel="stylesheet" href="/manage/assets/styles.css"/>
 			<link rel="stylesheet" href="/manage/assets/editor.css"/>
 			<script type="module" src="/manage/assets/manage.js"></script>

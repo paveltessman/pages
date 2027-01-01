@@ -8,6 +8,7 @@ type Page struct {
 	ID              string
 	Slug            string
 	DefaultLanguage string
+	Title           string
 }
 
 type PageTag struct {

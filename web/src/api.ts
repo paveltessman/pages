@@ -1,7 +1,12 @@
-export type Catalog = { pages: string[]; tags: string[]; home: string };
+export type Catalog = {
+  pages: Pick<Page, "slug" | "title">[];
+  tags: string[];
+  home: string;
+};
 export type Content = { format: "html" | "markdown"; source: string };
 export type Page = Content & {
   slug: string;
+  title: string;
   language: string;
   languages: string[];
   defaultLanguage: string;

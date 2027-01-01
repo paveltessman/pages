@@ -180,3 +180,23 @@ test("keep the editor visible until the next page is ready", async ({ page }) =>
   await expect(page).toHaveURL(/manage\/steady$/);
   await expect(page.locator("#source")).toHaveValue("Unsaved");
 });
+
+test("find published pages by title or slug", async ({ page, request }) => {
+  for (const [slug, title] of [["trail-log", "Field Notes"], ["no-title", ""]]) {
+    const response = await request.post("/manage/api/pages", {
+      data: { slug, title, source: "Hello", format: "markdown" },
+    });
+    expect(response.status()).toBe(201);
+  }
+  await page.goto("/manage");
+  const search = page.getByRole("searchbox");
+  const links = page.getByRole("navigation", { name: "Published pages" }).locator("a");
+  await expect(links.filter({ hasText: "no-title" })).toBeVisible();
+  for (const query of ["  fIeLd  ", "TRAIL"]) {
+    await search.fill(query);
+    await expect(links).toHaveText(["Field Notes"]);
+    await expect(links).toHaveAttribute("href", "/manage/trail-log");
+  }
+  await search.fill("missing-page");
+  await expect(page.getByText("No matching pages.")).toBeVisible();
+});

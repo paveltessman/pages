@@ -14,6 +14,7 @@ import (
 
 func (a app) manage(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
+	title := ""
 	if slug != "" {
 		ctx := r.Context()
 		language := r.URL.Query().Get("language")
@@ -24,9 +25,13 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 				http.NotFound(w, r)
 				return
 			}
-			_, err = a.db.GetVersion(ctx, db.GetVersionParams{Slug: slug, Language: language, Version: number})
+			var v db.GetVersionRow
+			v, err = a.db.GetVersion(ctx, db.GetVersionParams{Slug: slug, Language: language, Version: number})
+			title = v.Title
 		} else {
-			_, err = a.db.LatestVersion(ctx, db.LatestVersionParams{Slug: slug, Language: language})
+			var v db.LatestVersionRow
+			v, err = a.db.LatestVersion(ctx, db.LatestVersionParams{Slug: slug, Language: language})
+			title = v.Title
 		}
 		if err != nil {
 			pageError(w, r, err)
@@ -34,7 +39,7 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var body bytes.Buffer
-	if err := manageDocument(slug, pages.MaxSourceSize).Render(r.Context(), &body); err != nil {
+	if err := manageDocument(slug, title, pages.MaxSourceSize).Render(r.Context(), &body); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -69,6 +74,10 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	input := pages.PublishInput{Slug: slug, Language: language, Source: source, Format: format}
+	if r.PostForm.Has("title") {
+		title := r.PostForm.Get("title")
+		input.Title = &title
+	}
 	var err error
 	action := "updated"
 	if creating {

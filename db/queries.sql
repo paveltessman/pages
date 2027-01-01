@@ -3,6 +3,9 @@ INSERT INTO pages (slug, default_language)
 VALUES (sqlc.arg(slug), coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), 'und'))
 ON CONFLICT (slug) DO NOTHING RETURNING id;
 
+-- name: SetPageTitle :exec
+UPDATE pages SET title = sqlc.arg(title) WHERE slug = sqlc.arg(slug);
+
 -- name: PublishVersion :execrows
 INSERT INTO page_versions (page_id, language, version, source, format)
 SELECT p.id, coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), p.default_language),
@@ -12,9 +15,6 @@ FROM pages p LEFT JOIN page_versions v ON p.id = v.page_id
 WHERE p.slug = sqlc.arg(slug)
 GROUP BY p.id;
 
--- name: ListPages :many
-SELECT slug FROM pages ORDER BY slug;
-
 -- name: ListVersions :many
 SELECT version, published_at FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
@@ -23,14 +23,14 @@ WHERE slug = sqlc.arg(slug)
 ORDER BY version DESC;
 
 -- name: LatestVersion :one
-SELECT version, source, format, language FROM page_versions
+SELECT title, version, source, format, language FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = sqlc.arg(slug)
   AND language = coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), default_language)
 ORDER BY version DESC LIMIT 1;
 
 -- name: GetVersion :one
-SELECT version, source, format, language, default_language FROM page_versions
+SELECT title, version, source, format, language, default_language FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = sqlc.arg(slug) AND version = sqlc.arg(version)
   AND language = coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), default_language);
@@ -54,9 +54,10 @@ WHERE slug = ? ORDER BY tag;
 -- name: ListTags :many
 SELECT DISTINCT tag FROM page_tags ORDER BY tag;
 
--- name: ListTaggedPages :many
-SELECT slug FROM pages JOIN page_tags ON pages.id = page_tags.page_id
-WHERE tag = ? ORDER BY slug;
+-- name: ListPages :many
+SELECT slug, title FROM pages
+WHERE CAST(sqlc.arg(tag) AS TEXT) = '' OR id IN (SELECT page_id FROM page_tags WHERE tag = sqlc.arg(tag))
+ORDER BY slug;
 
 -- name: SetMainPage :execrows
 INSERT INTO site_settings (id, main_page_id)

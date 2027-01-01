@@ -32,14 +32,15 @@ func (a *testApp) api(method, path, body string, status int, out any) {
 func TestEditorAPI(t *testing.T) {
 	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
 	var catalog struct {
-		Pages, Tags []string
-		Home        string
+		Pages []pageSummary
+		Tags  []string
+		Home  string
 	}
 	a.api("GET", "pages", "", 200, &catalog)
 	if catalog.Pages == nil || catalog.Tags == nil || catalog.Home != "" {
 		t.Fatalf("empty site: %+v", catalog)
 	}
-	const create = `{"slug":"api","language":"en","format":"markdown","source":"# One","tags":["blog"]}`
+	const create = `{"slug":"api","title":"API guide","language":"en","format":"markdown","source":"# One","tags":["blog"]}`
 	a.api("POST", "pages", create, 201, nil)
 	a.api("POST", "pages", create, 409, nil)
 	a.checkStatus(a.request("GET", "/manage/api", nil, ""), 200)
@@ -48,7 +49,7 @@ func TestEditorAPI(t *testing.T) {
 	a.api("PUT", "home", `{"slug":"api"}`, 200, nil)
 	a.api("PUT", "home", `{"slug":"missing"}`, 404, nil)
 	a.api("GET", "pages", "", 200, &catalog)
-	if catalog.Home != "api" || strings.Join(catalog.Pages, ",") != "api" || strings.Join(catalog.Tags, ",") != "blog" {
+	if catalog.Home != "api" || len(catalog.Pages) != 1 || catalog.Pages[0] != (pageSummary{Slug: "api", Title: "API guide"}) || strings.Join(catalog.Tags, ",") != "blog" {
 		t.Fatalf("catalog: %+v", catalog)
 	}
 	var page editorPage
@@ -98,4 +99,22 @@ func TestAPIRejectsInvalidWrites(t *testing.T) {
 		a.checkStatus(w, 403)
 	}
 	a.api("GET", "pages/post", "", 404, nil)
+}
+
+func TestEditPageTitle(t *testing.T) {
+	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	a.api("POST", "pages", `{"slug":"notes","format":"markdown","source":"Hello"}`, 201, nil)
+	for _, change := range []struct{ field, want string }{
+		{`"title":" Field notes ",`, "Field notes"},
+		{`"title":"Journal",`, "Journal"},
+		{"", "Journal"},
+		{`"title":"",`, ""},
+	} {
+		a.api("POST", "pages/notes/versions", "{"+change.field+`"format":"markdown","source":"Hello"}`, 201, nil)
+		var page editorPage
+		a.api("GET", "pages/notes", "", 200, &page)
+		if page.Title != change.want {
+			t.Fatalf("got title %q, want %q", page.Title, change.want)
+		}
+	}
 }

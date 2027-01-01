@@ -25,6 +25,8 @@ func New(conn *sql.DB) *Service {
 
 type PublishInput struct {
 	Slug, Source, Format string
+	// Nil preserves the title. An empty string restores the slug fallback.
+	Title *string
 	// Empty selects the default translation, or "und" on creation.
 	Language string
 	// Nil preserves existing tags. An empty slice removes all tags.
@@ -67,6 +69,11 @@ func (s *Service) write(ctx context.Context, input PublishInput, create bool) er
 	}
 	if count == 0 {
 		return ErrPageNotFound
+	}
+	if input.Title != nil {
+		if err := q.SetPageTitle(ctx, db.SetPageTitleParams{Slug: input.Slug, Title: strings.TrimSpace(*input.Title)}); err != nil {
+			return err
+		}
 	}
 	if input.Tags != nil {
 		if err := q.ClearPageTags(ctx, input.Slug); err != nil {

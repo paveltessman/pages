@@ -77,8 +77,8 @@ func TestSitePublishing(t *testing.T) {
 		t.Fatalf("tags: %v %v", tags, err)
 	}
 	for _, tag := range tags {
-		slugs, err := q.ListTaggedPages(ctx, tag)
-		if err != nil || !slices.Equal(slugs, []string{"post"}) {
+		slugs, err := q.ListPages(ctx, tag)
+		if err != nil || len(slugs) != 1 || slugs[0].Slug != "post" {
 			t.Fatalf("%s: %v %v", tag, slugs, err)
 		}
 	}
