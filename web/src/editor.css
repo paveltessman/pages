@@ -1,13 +1,13 @@
 body:has(#editor .workspace) {
   margin: 0;
-  background: #fff;
+  background: var(--surface);
 }
 #editor {
-  --ink: #172826;
-  --accent: #096851;
-  --line: #dfe5e3;
-  --soft: #f5f8f7;
-  --quiet: #61736f;
+  --ink: light-dark(#172826, #e6edf3);
+  --accent: light-dark(#096851, #77dfbf);
+  --line: light-dark(#dfe5e3, #363e49);
+  --soft: light-dark(#f5f8f7, #171e27);
+  --quiet: light-dark(#61736f, #a5b1bf);
   color: var(--ink);
   font: 14px/1.5 var(--font-sans);
 }
@@ -26,9 +26,10 @@ body:has(#editor .workspace) {
   color: inherit;
 }
 #editor input {
+  color: var(--ink);
   font: inherit;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
 }
 #editor button,
 #editor .button,
@@ -40,14 +41,14 @@ body:has(#editor .workspace) {
   font: 550 13px/1.4 var(--font-sans);
   color: inherit;
   padding: 8px 12px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 7px;
   cursor: pointer;
 }
 #editor button:hover,
 #editor .button:hover {
-  background: #eef4f1;
+  background: light-dark(#eef4f1, #22313a);
 }
 #editor :disabled {
   opacity: 0.6;
@@ -59,11 +60,11 @@ body:has(#editor .workspace) {
 }
 #editor .primary {
   background: var(--accent);
-  color: white;
+  color: var(--surface);
   border-color: var(--accent);
 }
 #editor .primary:hover {
-  background: #054b3b;
+  background: light-dark(#054b3b, #99edd4);
 }
 #editor .workspace {
   display: grid;
@@ -94,7 +95,7 @@ body:has(#editor .workspace) {
 #editor .new {
   justify-content: flex-start;
   background: var(--ink);
-  color: white;
+  color: var(--surface);
   border: 0;
   padding: 11px 14px;
   margin: 15px 0;
@@ -151,11 +152,11 @@ body:has(#editor .workspace) {
 }
 #editor nav a:hover,
 #editor .site:hover {
-  background: #e9efed;
+  background: light-dark(#e9efed, #22313a);
 }
 #editor nav a[aria-current] {
   color: var(--accent);
-  background: #dceee7;
+  background: light-dark(#dceee7, #183a34);
   font-weight: 600;
 }
 #editor .site {
@@ -194,6 +195,7 @@ body:has(#editor .workspace) {
   overflow-wrap: anywhere;
 }
 #editor .canvas {
+  background: var(--surface);
   margin: 0;
   padding: 0;
   border: none;
@@ -269,6 +271,7 @@ body:has(#editor .workspace) {
   padding: 5px 8px;
 }
 #editor textarea {
+  background: var(--surface);
   display: block;
   resize: vertical;
   width: 100%;
@@ -288,7 +291,7 @@ body:has(#editor .workspace) {
   font-size: 12px;
   border: none;
   border-top: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
 }
 #editor .details {
   border-left: 1px solid var(--line);
@@ -324,8 +327,8 @@ body:has(#editor .workspace) {
   overflow-wrap: anywhere;
 }
 #editor .chips button[aria-pressed="true"] {
-  background: #dceee7;
-  border-color: #a6d4c2;
+  background: light-dark(#dceee7, #183a34);
+  border-color: light-dark(#a6d4c2, #428673);
   color: var(--accent);
 }
 #editor .chips svg {
@@ -347,14 +350,15 @@ body:has(#editor .workspace) {
   padding: 10px 3vw;
   margin: 0;
   color: var(--accent);
-  background: #ebf9f1;
+  background: light-dark(#ebf9f1, #183a34);
 }
 #editor [role="alert"],
 #editor .over {
-  color: #9d2828;
-  background: #fff0eb;
+  color: light-dark(#9d2828, #ffb4ad);
+  background: light-dark(#fff0eb, #482626);
 }
 #editor dialog {
+  background: var(--surface);
   width: min(920px, 94vw);
   border: none;
   padding: 20px;
@@ -426,7 +430,8 @@ body:has(#editor .workspace) {
   }
   #editor .actions {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
   #editor .details {
     padding: 0 16px;

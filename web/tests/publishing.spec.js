@@ -78,3 +78,35 @@ test("publish a multilingual site and isolate HTML", async ({
   await expect(plain.locator("#source")).toHaveValue(/Привет/);
   await plain.close();
 });
+
+test("theme follows the system until changed and syncs across pages", async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/manage");
+  const source = page.locator("#editor #source");
+  await expect(source).toHaveCSS("background-color", "rgb(13, 17, 23)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.locator(".actions #theme + button")).toHaveText("Preview");
+  await expect(page.locator("#theme span:visible")).toHaveCSS(
+    "mask-image",
+    /svg/,
+  );
+  await page.getByRole("button", { name: "Dark mode" }).click();
+  await expect(source).toHaveCSS("background-color", "rgb(13, 17, 23)");
+
+  const reader = await context.newPage();
+  await reader.emulateMedia({ colorScheme: "light" });
+  await reader.goto("/");
+  await expect(reader.locator("body")).toHaveCSS(
+    "background-color",
+    "rgb(13, 17, 23)",
+  );
+  await reader.getByRole("button", { name: "Light mode" }).click();
+  await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
+});

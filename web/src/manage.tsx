@@ -254,7 +254,12 @@ function Editor({
         ? (await api<{ html: string }>("preview", { source: draft.source }))
             .html
         : draft.source;
-    setModal({ html });
+    setModal({
+      html:
+        draft.format === "markdown"
+          ? '<meta name="color-scheme" content="light dark">' + html
+          : html,
+    });
   }
 
   return (
@@ -269,6 +274,10 @@ function Editor({
             <strong>{initial ? slug : "New page"}</strong>
           </div>
           <div className="actions">
+            <button id="theme" type="button">
+              <span>Dark mode</span>
+              <span>Light mode</span>
+            </button>
             <button
               onClick={() => run(preview)}
               disabled={busy || !draft.source}

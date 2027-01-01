@@ -9,6 +9,7 @@ templ publicDocument(page reader, nonce string) {
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<script nonce={ nonce } src="/assets/reader.js"></script>
 			<title>{ page.Title }</title>
 			@templ.Raw("<style>" + sharedCSS + articleCSS + "</style>")
 		</head>
@@ -28,7 +29,7 @@ templ publicDocument(page reader, nonce string) {
 					</nav>
 				}
 				<div id="tools" hidden>
-					<button class="font-sans" id="theme" type="button">Dark mode</button>
+					<button id="theme" type="button"><span>Dark mode</span><span>Light mode</span></button>
 					if page.Frame=="" {
 						<button class="font-sans" id="print" type="button">Print</button>
 					}
@@ -51,7 +52,6 @@ templ publicDocument(page reader, nonce string) {
 					@templ.Raw(page.Article)
 				</main>
 			}
-			<script nonce={ nonce } src="/assets/reader.js" defer></script>
 		</body>
 	</html>
 }

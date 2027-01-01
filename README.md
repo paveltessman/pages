@@ -18,7 +18,7 @@ Open [the management UI](http://127.0.0.1:8080/manage), enter a path such as
 `/public/llm-cost-calculator` URL. Open the page in the management UI to publish a new
 version or view earlier source under **Version history**.
 
-For Markdown, choose **Markdown** under **Format**, paste the text, publish, and open the public URL. The reader starts with your system theme. Use the theme button to switch or **Print** for a light, document-only printout. Goldmark renders GitHub-flavored Markdown, including tables and task lists. Embedded HTML is disabled. Each revision keeps its original source and format.
+For Markdown, choose **Markdown** under **Format**, paste the text, publish, and open the public URL. Pages follows your system theme until you switch modes. The choice is saved in this browser and shared across the editor and public pages. Custom HTML can respond to the selected theme with `prefers-color-scheme`. Use **Print** for a light, document-only printout. Goldmark renders GitHub-flavored Markdown, including tables and task lists. Embedded HTML is disabled. Each revision keeps its original source and format.
 
 ## Organize a site
 

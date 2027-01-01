@@ -49,5 +49,5 @@ th,tr:nth-child(even) { background: var(--panel); }
   .index a { display: flex; justify-content: space-between; padding: 1rem 0;
     border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; }
   .index a:hover { text-decoration: underline; }
-  iframe { flex: 1; width: 100%; border: 0; background: white; }
+  iframe { flex: 1; width: 100%; border: 0; background: var(--surface); }
 }
