@@ -92,3 +92,24 @@ Compilation cannot verify the rendered document or browser behavior. Cover
 public responses, redirects, translation selection, revision history, and
 management access controls with integration tests. Verify the reading
 experience without JavaScript and iframe isolation in a browser.
+
+## Storage implemented in migration 00004
+
+A page keeps its UUID and slug. Each distinct language in its revisions represents
+a translation. The primary key is now (page ID, language, revision number), so each
+translation starts at revision 1. The publishing service stores lowercase language
+codes. Omitting the language when reading or updating selects the page's default.
+On creation, the first language becomes the default. Existing pages and new pages
+created without a language use `und` (undetermined) because v1 recorded no language.
+
+Tags belong to the page and are case-sensitive. Publishing with a nil tag slice
+preserves the current assignments. A supplied list replaces them in the same
+transaction as the revision, and an empty list clears them. The public tag list
+comes from assigned tags. Changing the main page updates a singleton reference
+to a published page. It starts unset, and the query returns `sql.ErrNoRows`.
+
+The v1 HTTP routes still use the default translation. The management API and
+public navigation will expose these storage features in later steps.
+
+Back up the database before upgrading. The down migration refuses to remove
+language, tag or home page data that v1 cannot store.

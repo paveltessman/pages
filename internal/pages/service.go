@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/paveltessman/oneliners/db"
 )
@@ -24,9 +25,21 @@ func New(conn *sql.DB) *Service {
 
 type PublishInput struct {
 	Slug, Source, Format string
+	// Empty selects the default translation, or "und" on creation.
+	Language string
+	// Nil preserves existing tags. An empty slice removes all tags.
+	Tags []string
 }
 
 func (s *Service) Create(ctx context.Context, input PublishInput) error {
+	return s.write(ctx, input, true)
+}
+
+func (s *Service) Publish(ctx context.Context, input PublishInput) error {
+	return s.write(ctx, input, false)
+}
+
+func (s *Service) write(ctx context.Context, input PublishInput, create bool) error {
 	if err := input.validate(); err != nil {
 		return err
 	}
@@ -36,26 +49,40 @@ func (s *Service) Create(ctx context.Context, input PublishInput) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := s.queries.WithTx(tx)
-	if _, err := q.CreatePage(ctx, input.Slug); errors.Is(err, sql.ErrNoRows) {
-		return ErrSlugTaken
-	} else if err != nil {
+	language := strings.ToLower(input.Language)
+	if create {
+		_, err = q.CreatePage(ctx, db.CreatePageParams{Slug: input.Slug, Language: language})
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrSlugTaken
+		}
+		if err != nil {
+			return err
+		}
+	}
+	count, err := q.PublishVersion(ctx, db.PublishVersionParams{
+		Slug: input.Slug, Language: language, Source: input.Source, Format: input.Format,
+	})
+	if err != nil {
 		return err
 	}
-	if err := appendVersion(ctx, q, input); err != nil {
-		return err
+	if count == 0 {
+		return ErrPageNotFound
+	}
+	if input.Tags != nil {
+		if err := q.ClearPageTags(ctx, input.Slug); err != nil {
+			return err
+		}
+		for _, tag := range input.Tags {
+			if _, err := q.AddPageTag(ctx, db.AddPageTagParams{Slug: input.Slug, Tag: strings.TrimSpace(tag)}); err != nil {
+				return err
+			}
+		}
 	}
 	return tx.Commit()
 }
 
-func (s *Service) Publish(ctx context.Context, input PublishInput) error {
-	if err := input.validate(); err != nil {
-		return err
-	}
-	return appendVersion(ctx, s.queries, input)
-}
-
-func appendVersion(ctx context.Context, q *db.Queries, input PublishInput) error {
-	count, err := q.PublishVersion(ctx, db.PublishVersionParams{Slug: input.Slug, Source: input.Source, Format: input.Format})
+func (s *Service) SetMainPage(ctx context.Context, slug string) error {
+	count, err := s.queries.SetMainPage(ctx, slug)
 	if err != nil {
 		return err
 	}

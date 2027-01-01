@@ -76,7 +76,7 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 		view.Version = old.Version
 		view.History = true
 	} else {
-		latest, err := a.db.LatestVersion(ctx, slug)
+		latest, err := a.db.LatestVersion(ctx, db.LatestVersionParams{Slug: slug})
 		if err != nil {
 			pageError(w, r, err)
 			return
@@ -88,7 +88,7 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 		view.Updated = r.URL.Query().Get("published") == "updated"
 	}
 	var err error
-	view.Versions, err = a.db.ListVersions(ctx, slug)
+	view.Versions, err = a.db.ListVersions(ctx, db.ListVersionsParams{Slug: slug})
 	if err != nil {
 		internalError(w, err)
 		return
@@ -140,7 +140,7 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &invalid):
 		view.Error = invalid.Error()
 		if !creating {
-			view.Versions, err = a.db.ListVersions(ctx, slug)
+			view.Versions, err = a.db.ListVersions(ctx, db.ListVersionsParams{Slug: slug})
 			if err != nil {
 				internalError(w, err)
 				return

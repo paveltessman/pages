@@ -3,10 +3,12 @@ package main
 import (
 	"io"
 	"net/http"
+
+	"github.com/paveltessman/oneliners/db"
 )
 
 func (a app) hosted(w http.ResponseWriter, r *http.Request) {
-	version, err := a.db.LatestVersion(r.Context(), r.PathValue("slug"))
+	version, err := a.db.LatestVersion(r.Context(), db.LatestVersionParams{Slug: r.PathValue("slug")})
 	if err != nil {
 		pageError(w, r, err)
 		return

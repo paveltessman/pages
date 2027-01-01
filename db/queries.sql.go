@@ -9,12 +9,47 @@ import (
 	"context"
 )
 
-const createPage = `-- name: CreatePage :one
-INSERT INTO pages (slug) VALUES (?) ON CONFLICT (slug) DO NOTHING RETURNING id
+const addPageTag = `-- name: AddPageTag :execrows
+INSERT INTO page_tags (page_id, tag)
+SELECT id, ?1 FROM pages WHERE slug = ?2
+ON CONFLICT DO NOTHING
 `
 
-func (q *Queries) CreatePage(ctx context.Context, slug string) (string, error) {
-	row := q.db.QueryRowContext(ctx, createPage, slug)
+type AddPageTagParams struct {
+	Tag  string
+	Slug string
+}
+
+func (q *Queries) AddPageTag(ctx context.Context, arg AddPageTagParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addPageTag, arg.Tag, arg.Slug)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const clearPageTags = `-- name: ClearPageTags :exec
+DELETE FROM page_tags WHERE page_id = (SELECT id FROM pages WHERE slug = ?)
+`
+
+func (q *Queries) ClearPageTags(ctx context.Context, slug string) error {
+	_, err := q.db.ExecContext(ctx, clearPageTags, slug)
+	return err
+}
+
+const createPage = `-- name: CreatePage :one
+INSERT INTO pages (slug, default_language)
+VALUES (?1, coalesce(nullif(CAST(?2 AS TEXT), ''), 'und'))
+ON CONFLICT (slug) DO NOTHING RETURNING id
+`
+
+type CreatePageParams struct {
+	Slug     string
+	Language string
+}
+
+func (q *Queries) CreatePage(ctx context.Context, arg CreatePageParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, createPage, arg.Slug, arg.Language)
 	var id string
 	err := row.Scan(&id)
 	return id, err
@@ -23,12 +58,14 @@ func (q *Queries) CreatePage(ctx context.Context, slug string) (string, error) {
 const getVersion = `-- name: GetVersion :one
 SELECT version, source, format FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
-WHERE slug = ? AND version = ?
+WHERE slug = ?1 AND version = ?2
+  AND language = coalesce(nullif(CAST(?3 AS TEXT), ''), default_language)
 `
 
 type GetVersionParams struct {
-	Slug    string
-	Version int64
+	Slug     string
+	Version  int64
+	Language string
 }
 
 type GetVersionRow struct {
@@ -38,7 +75,7 @@ type GetVersionRow struct {
 }
 
 func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVersionRow, error) {
-	row := q.db.QueryRowContext(ctx, getVersion, arg.Slug, arg.Version)
+	row := q.db.QueryRowContext(ctx, getVersion, arg.Slug, arg.Version, arg.Language)
 	var i GetVersionRow
 	err := row.Scan(&i.Version, &i.Source, &i.Format)
 	return i, err
@@ -47,8 +84,15 @@ func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVers
 const latestVersion = `-- name: LatestVersion :one
 SELECT version, source, format FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
-WHERE slug = ? ORDER BY version DESC LIMIT 1
+WHERE slug = ?1
+  AND language = coalesce(nullif(CAST(?2 AS TEXT), ''), default_language)
+ORDER BY version DESC LIMIT 1
 `
+
+type LatestVersionParams struct {
+	Slug     string
+	Language string
+}
 
 type LatestVersionRow struct {
 	Version int64
@@ -56,11 +100,67 @@ type LatestVersionRow struct {
 	Format  string
 }
 
-func (q *Queries) LatestVersion(ctx context.Context, slug string) (LatestVersionRow, error) {
-	row := q.db.QueryRowContext(ctx, latestVersion, slug)
+func (q *Queries) LatestVersion(ctx context.Context, arg LatestVersionParams) (LatestVersionRow, error) {
+	row := q.db.QueryRowContext(ctx, latestVersion, arg.Slug, arg.Language)
 	var i LatestVersionRow
 	err := row.Scan(&i.Version, &i.Source, &i.Format)
 	return i, err
+}
+
+const listLanguages = `-- name: ListLanguages :many
+SELECT DISTINCT language FROM page_versions JOIN pages ON pages.id = page_versions.page_id
+WHERE slug = ? ORDER BY language
+`
+
+func (q *Queries) ListLanguages(ctx context.Context, slug string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLanguages, slug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var language string
+		if err := rows.Scan(&language); err != nil {
+			return nil, err
+		}
+		items = append(items, language)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPageTags = `-- name: ListPageTags :many
+SELECT tag FROM page_tags JOIN pages ON pages.id = page_tags.page_id
+WHERE slug = ? ORDER BY tag
+`
+
+func (q *Queries) ListPageTags(ctx context.Context, slug string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPageTags, slug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, err
+		}
+		items = append(items, tag)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPages = `-- name: ListPages :many
@@ -90,19 +190,81 @@ func (q *Queries) ListPages(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const listTaggedPages = `-- name: ListTaggedPages :many
+SELECT slug FROM pages JOIN page_tags ON pages.id = page_tags.page_id
+WHERE tag = ? ORDER BY slug
+`
+
+func (q *Queries) ListTaggedPages(ctx context.Context, tag string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listTaggedPages, tag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		items = append(items, slug)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTags = `-- name: ListTags :many
+SELECT DISTINCT tag FROM page_tags ORDER BY tag
+`
+
+func (q *Queries) ListTags(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listTags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, err
+		}
+		items = append(items, tag)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVersions = `-- name: ListVersions :many
 SELECT version, published_at FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
-WHERE slug = ? ORDER BY version DESC
+WHERE slug = ?1
+  AND language = coalesce(nullif(CAST(?2 AS TEXT), ''), default_language)
+ORDER BY version DESC
 `
+
+type ListVersionsParams struct {
+	Slug     string
+	Language string
+}
 
 type ListVersionsRow struct {
 	Version     int64
 	PublishedAt string
 }
 
-func (q *Queries) ListVersions(ctx context.Context, slug string) ([]ListVersionsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listVersions, slug)
+func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]ListVersionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listVersions, arg.Slug, arg.Language)
 	if err != nil {
 		return nil, err
 	}
@@ -124,22 +286,56 @@ func (q *Queries) ListVersions(ctx context.Context, slug string) ([]ListVersions
 	return items, nil
 }
 
+const mainPage = `-- name: MainPage :one
+SELECT slug FROM pages JOIN site_settings ON pages.id = site_settings.main_page_id
+`
+
+func (q *Queries) MainPage(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, mainPage)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
+}
+
 const publishVersion = `-- name: PublishVersion :execrows
-INSERT INTO page_versions (page_id, version, source, format)
-SELECT p.id, coalesce(max(v.version), 0) + 1, ?1, ?2
+INSERT INTO page_versions (page_id, language, version, source, format)
+SELECT p.id, coalesce(nullif(CAST(?1 AS TEXT), ''), p.default_language),
+       coalesce(max(v.version), 0) + 1, ?2, ?3
 FROM pages p LEFT JOIN page_versions v ON p.id = v.page_id
-WHERE p.slug = ?3
+    AND v.language = coalesce(nullif(CAST(?1 AS TEXT), ''), p.default_language)
+WHERE p.slug = ?4
 GROUP BY p.id
 `
 
 type PublishVersionParams struct {
-	Source string
-	Format string
-	Slug   string
+	Language string
+	Source   string
+	Format   string
+	Slug     string
 }
 
 func (q *Queries) PublishVersion(ctx context.Context, arg PublishVersionParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, publishVersion, arg.Source, arg.Format, arg.Slug)
+	result, err := q.db.ExecContext(ctx, publishVersion,
+		arg.Language,
+		arg.Source,
+		arg.Format,
+		arg.Slug,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setMainPage = `-- name: SetMainPage :execrows
+INSERT INTO site_settings (id, main_page_id)
+SELECT 1, id FROM pages WHERE slug = ?
+AND EXISTS (SELECT 1 FROM page_versions WHERE page_id = pages.id)
+ON CONFLICT (id) DO UPDATE SET main_page_id = excluded.main_page_id
+`
+
+func (q *Queries) SetMainPage(ctx context.Context, slug string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setMainPage, slug)
 	if err != nil {
 		return 0, err
 	}
