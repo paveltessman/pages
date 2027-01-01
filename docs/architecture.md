@@ -21,7 +21,7 @@ inspect previous revisions without losing their work.
 | `/` | Go redirects to the publisher's current choice of main page. |
 | `/public/{slug}` | Go loads the page, translation, and navigation from SQLite and renders the response with templ. |
 | `/manage` and `/manage/{slug}` | Go serves the embedded React app, including on direct visits to editor links. |
-| `/manage/api/...` | Proposed namespace for the editor's JSON endpoints, covered by the same access controls as the editor. |
+| `/manage/api/...` | [Editor JSON endpoints](management-api.md), covered by the same access controls as the editor. |
 
 Go resolves public URLs at request time. Publishing a new slug, editing a
 translation, changing tags, or choosing a different home page takes effect
@@ -92,3 +92,26 @@ Compilation cannot verify the rendered document or browser behavior. Cover
 public responses, redirects, translation selection, revision history, and
 management access controls with integration tests. Verify the reading
 experience without JavaScript and iframe isolation in a browser.
+
+## Storage implemented in migration 00004
+
+A page keeps its UUID and slug. Each distinct language in its revisions represents
+a translation. The primary key is now (page ID, language, revision number), so each
+translation starts at revision 1. The publishing service stores lowercase language
+codes. Omitting the language when reading or updating selects the page's default.
+On creation, the first language becomes the default. Existing pages and new pages
+created without a language use `und` (undetermined) because v1 recorded no language.
+
+Tags belong to the page and are case-sensitive. Publishing with a nil tag slice
+preserves the current assignments. A supplied list replaces them in the same
+transaction as the revision, and an empty list clears them. The public tag list
+comes from assigned tags. Changing the main page updates a singleton reference
+to a published page. It starts unset, and the query returns `sql.ErrNoRows`.
+
+The React editor uses the [management API](management-api.md) for translations,
+tags and home page selection. Public links use `?language=` to select a
+translation. The basic form handles direct editor links without JavaScript.
+The root shows a page index until the publisher selects a home page.
+
+Back up the database before upgrading. The down migration refuses to remove
+language, tag or home page data that v1 cannot store.

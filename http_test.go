@@ -69,7 +69,7 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	}
 
 	const slug = "llm-cost-calculator"
-	const publicURL = "/hosted/" + slug
+	const publicURL = "/public/" + slug + "/document"
 	const editorURL = "/manage/" + slug
 
 	checkStatus(request("GET", publicURL, nil, ""), http.StatusNotFound)
@@ -83,7 +83,7 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	if live.Body.String() != string(sample) {
 		t.Fatal("hosted HTML differs from the submitted sample")
 	}
-	if live.Header().Get("Content-Security-Policy") != "sandbox allow-scripts" {
+	if live.Header().Get("Content-Security-Policy") != "sandbox allow-scripts; frame-ancestors 'self'" {
 		t.Fatal("hosted HTML is missing its sandbox policy")
 	}
 

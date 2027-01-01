@@ -1,0 +1,101 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func (a *testApp) api(method, path, body string, status int, out any) {
+	a.t.Helper()
+	r := httptest.NewRequest(method, "/manage/api/"+path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json; charset=utf-8")
+	w := httptest.NewRecorder()
+	a.handler.ServeHTTP(w, r)
+	if w.Code != status || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "application/json" {
+		a.t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body.String())
+	}
+	if status >= 400 {
+		var problem struct{ Error string }
+		if err := json.Unmarshal(w.Body.Bytes(), &problem); err != nil || problem.Error == "" {
+			a.t.Fatalf("invalid error: %s", w.Body)
+		}
+	} else if out != nil {
+		if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
+			a.t.Fatal(err)
+		}
+	}
+}
+
+func TestEditorAPI(t *testing.T) {
+	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	var catalog struct {
+		Pages, Tags []string
+		Home        string
+	}
+	a.api("GET", "pages", "", 200, &catalog)
+	if catalog.Pages == nil || catalog.Tags == nil || catalog.Home != "" {
+		t.Fatalf("empty site: %+v", catalog)
+	}
+	const create = `{"slug":"api","language":"en","format":"markdown","source":"# One","tags":["blog"]}`
+	a.api("POST", "pages", create, 201, nil)
+	a.api("POST", "pages", create, 409, nil)
+	a.checkStatus(a.request("GET", "/manage/api", nil, ""), 200)
+	a.api("POST", "pages/api/versions", `{"language":"ru","format":"html","source":"<p>Привет</p>"}`, 201, nil)
+	a.api("POST", "pages/api/versions", `{"format":"markdown","source":"# Two"}`, 201, nil)
+	a.api("PUT", "home", `{"slug":"api"}`, 200, nil)
+	a.api("PUT", "home", `{"slug":"missing"}`, 404, nil)
+	a.api("GET", "pages", "", 200, &catalog)
+	if catalog.Home != "api" || strings.Join(catalog.Pages, ",") != "api" || strings.Join(catalog.Tags, ",") != "blog" {
+		t.Fatalf("catalog: %+v", catalog)
+	}
+	var page editorPage
+	a.api("GET", "pages/api", "", 200, &page)
+	if page.Source != "# Two" || page.Version != 2 || page.Language != "en" || page.DefaultLanguage != "en" || strings.Join(page.Languages, ",") != "en,ru" || len(page.Versions) != 2 || page.Versions[0].PublishedAt == "" {
+		t.Fatalf("latest: %+v", page)
+	}
+	a.api("GET", "pages/api?version=1", "", 200, &page)
+	if page.Source != "# One" || page.Format != "markdown" {
+		t.Fatalf("history: %+v", page)
+	}
+	a.api("GET", "pages/api?language=ru", "", 200, &page)
+	if page.Source != "<p>Привет</p>" || page.Version != 1 || len(page.Versions) != 1 || strings.Join(page.Tags, ",") != "blog" {
+		t.Fatalf("translation: %+v", page)
+	}
+	a.api("GET", "pages/api?language=ru&version=2", "", 404, nil)
+	a.api("GET", "pages/api?language=fr", "", 404, nil)
+	a.api("GET", "pages/api?version=0", "", 400, nil)
+	a.api("POST", "pages/api/versions", `{"format":"html","source":"Updated","tags":[]}`, 201, nil)
+	a.api("GET", "pages/api", "", 200, &page)
+	if page.Tags == nil || len(page.Tags) != 0 {
+		t.Fatal("expected empty tag array")
+	}
+	var preview struct{ HTML string }
+	a.api("POST", "preview", `{"source":"# Hi\n\n<script>alert(1)</script>"}`, 200, &preview)
+	if !strings.Contains(preview.HTML, "<h1>Hi</h1>") || strings.Contains(preview.HTML, "alert") {
+		t.Fatalf("preview: %q", preview.HTML)
+	}
+}
+
+func TestAPIRejectsInvalidWrites(t *testing.T) {
+	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	for _, body := range []string{"null", "{", "[]", "{} {}", `{"unexpected":1}`} {
+		a.api("POST", "pages", body, 400, nil)
+	}
+	a.api("POST", "pages", `{"slug":"post","format":"html","source":"x","tags":[" "]}`, 422, nil)
+	a.api("POST", "pages/post/versions", `{"slug":"other"}`, 400, nil)
+	a.api("POST", "pages/post/versions", `{"format":"html","source":"x"}`, 404, nil)
+	a.api("POST", "pages", `{"slug":"post","format":"html","source":"`+strings.Repeat("x", (2<<20)+1)+`"}`, 422, nil)
+	a.checkStatus(a.request("POST", "/manage/api/pages", nil, ""), 415)
+	for _, origin := range []string{"null", "https://elsewhere.example"} {
+		r := httptest.NewRequest("POST", "/manage/api/pages", strings.NewReader(`{"slug":"post","format":"html","source":"x"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		a.handler.ServeHTTP(w, r)
+		a.checkStatus(w, 403)
+	}
+	a.api("GET", "pages/post", "", 404, nil)
+}

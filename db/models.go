@@ -5,14 +5,26 @@
 package db
 
 type Page struct {
-	ID   string
-	Slug string
+	ID              string
+	Slug            string
+	DefaultLanguage string
+}
+
+type PageTag struct {
+	PageID string
+	Tag    string
 }
 
 type PageVersion struct {
 	PageID      string
+	Language    string
 	Version     int64
 	Source      string
 	PublishedAt string
 	Format      string
+}
+
+type SiteSetting struct {
+	ID         int64
+	MainPageID string
 }

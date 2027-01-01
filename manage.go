@@ -6,6 +6,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -19,26 +20,29 @@ var manageHTML string
 var manageTemplate = template.Must(template.New("manage").Parse(manageHTML))
 
 type editor struct {
-	Pages    []string
-	Versions []db.ListVersionsRow
-	Slug     string
-	Source   string
-	Format   string
-	Error    string
-	Version  int64
-	History  bool
-	New      bool
-	Created  bool
-	Updated  bool
+	SourceLimit int
+	Language    string
+	Pages       []string
+	Versions    []db.ListVersionsRow
+	Slug        string
+	Source      string
+	Format      string
+	Error       string
+	Version     int64
+	History     bool
+	New         bool
+	Created     bool
+	Updated     bool
 }
 
 func (a app) render(w http.ResponseWriter, r *http.Request, status int, view editor) {
-	pages, err := a.db.ListPages(r.Context())
+	slugs, err := a.db.ListPages(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	view.Pages = pages
+	view.SourceLimit = pages.MaxSourceSize
+	view.Pages = slugs
 	var body bytes.Buffer
 	if err := manageTemplate.Execute(&body, view); err != nil {
 		internalError(w, err)
@@ -46,7 +50,7 @@ func (a app) render(w http.ResponseWriter, r *http.Request, status int, view edi
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; frame-src 'self'; img-src data: https:; script-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.WriteHeader(status)
 	_, _ = body.WriteTo(w)
 }
@@ -59,14 +63,15 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	view := editor{Slug: slug}
+	language := r.URL.Query().Get("language")
+	view := editor{Slug: slug, Language: language}
 	if version := r.URL.Query().Get("version"); version != "" {
 		number, err := strconv.ParseInt(version, 10, 64)
 		if err != nil || number < 1 {
 			http.NotFound(w, r)
 			return
 		}
-		old, err := a.db.GetVersion(ctx, db.GetVersionParams{Slug: slug, Version: number})
+		old, err := a.db.GetVersion(ctx, db.GetVersionParams{Slug: slug, Language: language, Version: number})
 		if err != nil {
 			pageError(w, r, err)
 			return
@@ -76,7 +81,7 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 		view.Version = old.Version
 		view.History = true
 	} else {
-		latest, err := a.db.LatestVersion(ctx, slug)
+		latest, err := a.db.LatestVersion(ctx, db.LatestVersionParams{Slug: slug, Language: language})
 		if err != nil {
 			pageError(w, r, err)
 			return
@@ -88,7 +93,7 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 		view.Updated = r.URL.Query().Get("published") == "updated"
 	}
 	var err error
-	view.Versions, err = a.db.ListVersions(ctx, slug)
+	view.Versions, err = a.db.ListVersions(ctx, db.ListVersionsParams{Slug: slug, Language: language})
 	if err != nil {
 		internalError(w, err)
 		return
@@ -117,9 +122,10 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 	if format == "" {
 		format = "html"
 	}
-	view := editor{Slug: slug, Source: source, New: creating, Format: format}
+	language := r.PostForm.Get("language")
+	view := editor{Slug: slug, Language: language, Source: source, New: creating, Format: format}
 	ctx := r.Context()
-	input := pages.PublishInput{Slug: slug, Source: source, Format: format}
+	input := pages.PublishInput{Slug: slug, Language: language, Source: source, Format: format}
 	var err error
 	action := "updated"
 	if creating {
@@ -131,7 +137,11 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 	var invalid pages.ValidationError
 	switch {
 	case err == nil:
-		http.Redirect(w, r, "/manage/"+slug+"?published="+action, http.StatusSeeOther)
+		location := "/manage/" + slug + "?published=" + action
+		if language != "" {
+			location += "&language=" + url.QueryEscape(language)
+		}
+		http.Redirect(w, r, location, http.StatusSeeOther)
 	case errors.Is(err, pages.ErrSlugTaken):
 		view.Error = "That path is already published. Open it from the page list to edit it."
 		a.render(w, r, http.StatusConflict, view)
@@ -140,7 +150,7 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &invalid):
 		view.Error = invalid.Error()
 		if !creating {
-			view.Versions, err = a.db.ListVersions(ctx, slug)
+			view.Versions, err = a.db.ListVersions(ctx, db.ListVersionsParams{Slug: slug, Language: language})
 			if err != nil {
 				internalError(w, err)
 				return

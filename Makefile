@@ -1,31 +1,42 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help run generate test check-no-lint lint check
+TEMPL ?= go run github.com/a-h/templ/cmd/templ@v0.3.1020
 
-.PHONY: help
+.PHONY: help run build generate frontend test check-no-lint lint check
+
 help: ## List available targets
-	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk -F ':.*## ' '/^[a-zA-Z_-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-.PHONY: run
-run: ## Start Pages locally
+web/node_modules/.package-lock.json: web/package.json web/package-lock.json
+	npm --prefix web ci
+
+frontend: web/node_modules/.package-lock.json ## Type-check and build embedded assets
+	npm --prefix web run typecheck
+	npm --prefix web run build
+
+run: frontend ## Start Pages locally
 	go run . $(ARGS)
 
-.PHONY: generate
-generate: ## Regenerate SQL query bindings
-	sqlc generate
+build: frontend ## Build a standalone binary
+	go build .
 
-.PHONY: test
-test: ## Run Go tests
+generate: ## Regenerate SQL bindings and templ components
+	sqlc generate
+	$(TEMPL) generate
+
+test: frontend ## Run Go tests
 	go test ./...
 
-.PHONY: check-no-lint
 check-no-lint: test ## Run tests, check module files and run vet
 	go mod tidy -diff
 	go vet ./...
+	go build -o /dev/null .
 
-.PHONY: lint
-lint: ## Run golangci-lint
+lint: frontend ## Run golangci-lint
 	golangci-lint run
 
-.PHONY: check
 check: check-no-lint lint ## Run all checks
+
+.PHONY: browser-test
+browser-test: build ## Test publishing and public navigation in Chromium
+	npm --prefix web run playwright -- test
