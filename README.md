@@ -52,6 +52,9 @@ For Markdown, choose **Markdown** under **Format**, paste the text, publish, and
    Until a home page is selected, the root lists all published pages.
 5. Select a version to inspect it. **Copy to editor** puts its source and
    format into your draft. Publish to create a new revision.
+6. Choose **Delete page** in the editor and confirm to permanently remove all
+   versions in every language. Tags remain available. Deleting the home page
+   restores the list of published pages at `/`.
 
 **Upgrading from v1** — back up SQLite before startup. The migration keeps
 page IDs, slugs and history. Update existing links from `/hosted/{slug}` to

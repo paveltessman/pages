@@ -212,3 +212,33 @@ func TestPageVisibility(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 }
+
+func TestDeletePage(t *testing.T) {
+	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	const page = `{"slug":"gone","language":"en","format":"markdown","source":"One","tags":["blog"]}`
+	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
+	a.api("POST", "pages", page, 201, nil)
+	a.api("POST", "pages", strings.Replace(page, "gone", "kept", 1), 201, nil)
+	a.api("POST", "pages/gone/versions", `{"format":"markdown","source":"Two"}`, 201, nil)
+	a.api("POST", "pages/gone/versions", `{"language":"ru","format":"markdown","source":"Три"}`, 201, nil)
+	a.publishPage("gone")
+	a.api("PUT", "home", `{"slug":"gone"}`, 200, nil)
+	a.api("DELETE", "pages/gone", "", 200, nil)
+	a.api("DELETE", "pages/gone", "", 404, nil)
+	a.api("GET", "pages/gone?version=1", "", 404, nil)
+	a.api("GET", "pages/gone?language=ru", "", 404, nil)
+	var catalog struct {
+		Pages []pageSummary
+		Home  string
+	}
+	a.api("GET", "pages", "", 200, &catalog)
+	if catalog.Home != "" || len(catalog.Pages) != 1 || catalog.Pages[0].Slug != "kept" {
+		t.Fatalf("unexpected catalog after deletion: %+v", catalog)
+	}
+	var kept editorPage
+	a.api("GET", "pages/kept", "", 200, &kept)
+	if kept.Source != "One" || strings.Join(kept.Tags, ",") != "blog" {
+		t.Fatalf("other page changed: %+v", kept)
+	}
+	a.api("POST", "pages", page, 201, nil)
+}

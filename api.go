@@ -27,6 +27,7 @@ func (a app) registerAPI(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /manage/api/tags/{id}", a.deleteTag)
 	mux.HandleFunc("GET /manage/api/pages", a.catalog)
 	mux.HandleFunc("GET /manage/api/pages/{slug}", a.readPage)
+	mux.HandleFunc("DELETE /manage/api/pages/{slug}", a.deletePage)
 	mux.HandleFunc("POST /manage/api/pages", a.writePage)
 	mux.HandleFunc("POST /manage/api/pages/{slug}/versions", a.writePage)
 	mux.HandleFunc("PUT /manage/api/pages/{slug}/visibility", a.setPageVisibility)
@@ -344,6 +345,19 @@ func (a app) writeTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, status, tagDetail(tag))
+}
+
+func (a app) deletePage(w http.ResponseWriter, r *http.Request) {
+	count, err := a.db.DeletePage(r.Context(), r.PathValue("slug"))
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	if count == 0 {
+		problem(w, 404, "Page not found.")
+		return
+	}
+	respond(w, 200, map[string]bool{"deleted": true})
 }
 
 func (a app) deleteTag(w http.ResponseWriter, r *http.Request) {

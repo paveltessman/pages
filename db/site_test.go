@@ -40,7 +40,7 @@ func TestInitialMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 		if i == 0 {
-			if _, err := provider.Down(ctx); err != nil {
+			if _, err := provider.DownTo(ctx, 0); err != nil {
 				t.Fatal(err)
 			}
 		}

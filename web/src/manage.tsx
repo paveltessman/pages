@@ -441,6 +441,15 @@ function Editor({
 
   const isHome = catalog.home === slug;
   const unpublished = catalog.pages.find((p) => p.slug === slug)?.unpublished;
+  async function deletePage() {
+    const warning = isHome ? " This will also clear the home page setting." : "";
+    if (!confirm(
+      `Permanently delete "/${slug}" and all versions in every language?${warning} This cannot be undone.`,
+    )) return;
+    await api("pages/" + slug, {}, "DELETE");
+    await navigation.current.replace(new URL("/manage", location.href));
+  }
+
   async function toggleVisibility() {
     await api("pages/" + slug + "/visibility", { unpublished: !unpublished }, "PUT");
     setCatalog({
@@ -742,6 +751,13 @@ function Editor({
                 <small>History starts when you create the page.</small>
               )}
             </section>
+            {initial && (
+              <section>
+                <button className="delete-page" onClick={() => run(deletePage)}>
+                  Delete page
+                </button>
+              </section>
+            )}
           </aside>
         </fieldset>
       </main>
@@ -892,7 +908,7 @@ function Workspace({ initial }: { initial: View }) {
       if (mode === "back") restoreEntry();
       setOpening(false);
       if (mode === "replace") {
-        // Creation succeeded. Retry the destination without submitting twice.
+        // The change was saved. Retry the destination without submitting twice.
         window.removeEventListener("beforeunload", warn);
         location.replace(url);
         return;

@@ -484,3 +484,22 @@ test("language save feedback floats without moving the form", async ({
   await page.getByRole("button", { name: "Dismiss notification" }).click();
   await expect(toast).toHaveCount(0);
 });
+
+test("cancel and confirm page deletion", async ({ page }) => {
+  const created = await page.request.post("/manage/api/pages", {
+    data: { slug: "temporary", language: "en", source: "Draft", format: "markdown" },
+  });
+  expect(created.status()).toBe(201);
+  await page.goto("/manage/temporary");
+  const remove = page.getByRole("button", { name: "Delete page" });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(remove).toBeEnabled();
+  expect((await page.request.get("/manage/api/pages/temporary")).status()).toBe(200);
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await expect(page).toHaveURL("/manage");
+  await expect(page.locator('a[href="/manage/temporary"]')).toHaveCount(0);
+  await expect(remove).toHaveCount(0);
+  expect((await page.request.get("/manage/api/pages/temporary")).status()).toBe(404);
+});

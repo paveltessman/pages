@@ -146,3 +146,6 @@ DELETE FROM tag_translations WHERE tag_id=? AND language=?;
 
 -- name: SetPageVisibility :execrows
 UPDATE pages SET unpublished = ? WHERE slug = ?;
+
+-- name: DeletePage :execrows
+DELETE FROM pages WHERE slug = ?;

@@ -87,6 +87,18 @@ func (q *Queries) CreateTag(ctx context.Context, arg CreateTagParams) (Tag, erro
 	return i, err
 }
 
+const deletePage = `-- name: DeletePage :execrows
+DELETE FROM pages WHERE slug = ?
+`
+
+func (q *Queries) DeletePage(ctx context.Context, slug string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deletePage, slug)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteTag = `-- name: DeleteTag :execrows
 DELETE FROM tags WHERE id = ?
 `

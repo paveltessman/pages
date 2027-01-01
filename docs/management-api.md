@@ -20,6 +20,7 @@ API responses use JSON with `Cache-Control: no-store`.
 | PUT `/tags/{id}/translations` | Send `{"language":"ru","name":"Новости","description":"Обновления"}`. An empty name removes the translation. |
 | GET `/pages` | 200 with pages sorted by slug, sorted tags and the selected home slug, e.g. `{"pages":[{"slug":"notes","title":"Field notes","unpublished":false}],"tags":["blog"],"home":""}`. Empty home means unset. |
 | GET `/pages/{slug}` | 200 with editor data. Optional query parameters are `language` and `version`. |
+| DELETE `/pages/{slug}` | Permanently delete the page and all revisions in every language. Clears its home assignment and detaches tags. Returns 200 with `{"deleted":true}` or 404 if missing. |
 | POST `/pages` | Create a page and first revision. Returns 201 with `{"slug":"notes"}`. |
 | POST `/pages/{slug}/versions` | Publish a revision or add a translation. Returns 201 with the slug. |
 | PUT `/pages/{slug}/visibility` | Send `{"unpublished":true}` to hide all translations or `false` to restore them. Returns 200 with the same object. |

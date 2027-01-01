@@ -537,6 +537,9 @@ body {
 }
 #editor .settings .delete-tag {
   margin-right: auto;
+}
+#editor .details .delete-page,
+#editor .settings .delete-tag {
   color: light-dark(#ae2020, #ff9494);
 }
 #editor .settings form .actions {
