@@ -81,6 +81,9 @@ SELECT 1, id FROM pages WHERE slug = ?
 AND EXISTS (SELECT 1 FROM page_versions WHERE page_id = pages.id)
 ON CONFLICT (id) DO UPDATE SET main_page_id = excluded.main_page_id;
 
+-- name: ClearMainPage :exec
+DELETE FROM site_settings WHERE id = 1;
+
 -- name: MainPage :one
 SELECT slug FROM pages JOIN site_settings ON pages.id = site_settings.main_page_id;
 

@@ -24,6 +24,7 @@ API responses use JSON with `Cache-Control: no-store`.
 | POST `/pages/{slug}/versions` | Publish a revision or add a translation. Returns 201 with the slug. |
 | PUT `/pages/{slug}/visibility` | Send `{"unpublished":true}` to hide all translations or `false` to restore them. Returns 200 with the same object. |
 | PUT `/pages/{slug}/tags` | Send `{"tag":"blog","assigned":true}` to attach an existing tag or use `false` to detach it. Returns 200 with the assignment. Applies across translations without creating a revision. |
+| DELETE `/home` | Clears the home page and returns 200 with `{"home":""}`. The root shows the page list. |
 | PUT `/home` | Send `{"slug":"notes"}`. Returns 200 with `{"home":"notes"}`. The root redirect changes immediately. |
 | POST `/preview` | Send `{"source":"# Notes"}`. Returns 200 with an `html` string rendered from Markdown without saving. |
 

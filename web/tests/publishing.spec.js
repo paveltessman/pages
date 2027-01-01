@@ -36,6 +36,11 @@ test("publish a multilingual site and isolate HTML", async ({
   await page.getByText("Page published.").waitFor();
   await button("Set as home page").click();
   await page.getByText("Current home page").waitFor();
+  await button("Unset home page").click();
+  await expect(button("Set as home page")).toBeVisible();
+  expect((await page.request.get("/", { maxRedirects: 0 })).status()).toBe(200);
+  await button("Set as home page").click();
+  await page.getByText("Current home page").waitFor();
   await page.locator("#source").fill("# Draft");
   await page.getByLabel("Page language").selectOption("ru");
   await page.locator("#format").selectOption("html");
@@ -218,6 +223,26 @@ test("find published pages by title or slug", async ({ page, request }) => {
   }
   await search.fill("missing-page");
   await expect(page.getByText("No matching pages.")).toBeVisible();
+});
+
+test("only the home page has a home icon in the sidebar", async ({
+  page,
+  request,
+}) => {
+  for (const slug of ["welcome", "about-us"]) {
+    const response = await request.post("/manage/api/pages", {
+      data: { slug, source: "Hello", format: "markdown" },
+    });
+    expect(response.status()).toBe(201);
+  }
+  await page.goto("/manage/welcome");
+  await page.getByRole("button", { name: "Set as home page" }).click();
+  const sidebar = page.getByRole("navigation", { name: "All pages" });
+  const marked = sidebar.locator('a:has([aria-label="Home page"])');
+  await expect(marked).toHaveAttribute("href", "/manage/welcome");
+  await sidebar.locator('a[href="/manage/about-us"]').click();
+  await expect(page).toHaveURL(/\/manage\/about-us/);
+  await expect(marked).toHaveAttribute("href", "/manage/welcome");
 });
 
 test("create and edit a tag before assigning pages", async ({ page }) => {

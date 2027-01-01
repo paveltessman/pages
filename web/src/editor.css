@@ -237,6 +237,10 @@ body {
   color: var(--accent);
   font-weight: 600;
 }
+#editor .home {
+  display: flex;
+  margin-bottom: 12px;
+}
 #editor .slug {
   border: 1px solid var(--line);
   border-radius: 8px;

@@ -32,6 +32,7 @@ func (a app) registerAPI(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /manage/api/pages/{slug}/visibility", a.setPageVisibility)
 	mux.HandleFunc("PUT /manage/api/pages/{slug}/tags", a.setPageTag)
 	mux.HandleFunc("PUT /manage/api/home", a.setHome)
+	mux.HandleFunc("DELETE /manage/api/home", a.clearHome)
 	mux.HandleFunc("POST /manage/api/preview", previewMarkdown)
 }
 
@@ -236,6 +237,14 @@ func (a app) setHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, 200, map[string]string{"home": body.Slug})
+}
+
+func (a app) clearHome(w http.ResponseWriter, r *http.Request) {
+	if err := a.db.ClearMainPage(r.Context()); err != nil {
+		apiError(w, err)
+		return
+	}
+	respond(w, 200, map[string]string{"home": ""})
 }
 
 func previewMarkdown(w http.ResponseWriter, r *http.Request) {

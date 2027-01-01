@@ -54,6 +54,13 @@ func TestEditorAPI(t *testing.T) {
 	if catalog.Home != "api" || len(catalog.Pages) != 1 || catalog.Pages[0] != (pageSummary{Slug: "api", Title: "API guide"}) || strings.Join(catalog.Tags, ",") != "blog" {
 		t.Fatalf("catalog: %+v", catalog)
 	}
+	a.checkStatus(a.request("GET", "/", nil, ""), 302)
+	a.api("DELETE", "home", "", 200, nil)
+	a.api("GET", "pages", "", 200, &catalog)
+	if catalog.Home != "" || len(catalog.Pages) != 1 {
+		t.Fatalf("after clearing home: %+v", catalog)
+	}
+	a.checkStatus(a.request("GET", "/", nil, ""), 200)
 	var page editorPage
 	a.api("GET", "pages/api", "", 200, &page)
 	if page.Source != "# Two" || page.Version != 2 || page.Language != "en" || page.DefaultLanguage != "en" || strings.Join(page.Languages, ",") != "en,ru" || len(page.Versions) != 2 || page.Versions[0].PublishedAt == "" {

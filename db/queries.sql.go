@@ -29,6 +29,15 @@ func (q *Queries) AddPageTag(ctx context.Context, arg AddPageTagParams) (int64, 
 	return result.RowsAffected()
 }
 
+const clearMainPage = `-- name: ClearMainPage :exec
+DELETE FROM site_settings WHERE id = 1
+`
+
+func (q *Queries) ClearMainPage(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearMainPage)
+	return err
+}
+
 const clearPageTags = `-- name: ClearPageTags :exec
 DELETE FROM tagged_pages WHERE page_id = (SELECT id FROM pages WHERE slug = ?)
 `

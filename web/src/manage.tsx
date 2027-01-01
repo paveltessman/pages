@@ -439,6 +439,7 @@ function Editor({
     });
   }
 
+  const isHome = catalog.home === slug;
   const unpublished = catalog.pages.find((p) => p.slug === slug)?.unpublished;
   async function toggleVisibility() {
     await api("pages/" + slug + "/visibility", { unpublished: !unpublished }, "PUT");
@@ -605,7 +606,7 @@ function Editor({
                   {unpublished
                     ? "Republishing shows the latest saved version in each enabled language."
                     : "Unpublishing hides all translations and keeps version history."}
-                  {catalog.home === slug && " While hidden, the home page shows the page list."}
+                  {isHome && " While hidden, the home page shows the page list."}
                 </small>
               </section>
             )}
@@ -684,24 +685,31 @@ function Editor({
                   <House />
                   Home page
                 </h2>
-                {catalog.home === slug ? (
+                {isHome && (
                   <span className="home">
                     <Check />
                     Current home page
                   </span>
-                ) : (
-                  <button
-                    onClick={() =>
-                      run(async () => {
-                        await api("home", { slug }, "PUT");
-                        setCatalog({ ...catalog, home: slug });
-                        setNotice("Home page updated.");
-                      })
-                    }
-                  >
-                    Set as home page
-                  </button>
                 )}
+                <button
+                  onClick={() =>
+                    run(async () => {
+                      const { home } = await api<{ home: string }>(
+                        "home",
+                        isHome ? {} : { slug },
+                        isHome ? "DELETE" : "PUT",
+                      );
+                      setCatalog({ ...catalog, home });
+                      setNotice(
+                        home
+                          ? "Home page updated."
+                          : "Home page unset. The site now shows the page list.",
+                      );
+                    })
+                  }
+                >
+                  {isHome ? "Unset home page" : "Set as home page"}
+                </button>
               </section>
             )}
             <section>
