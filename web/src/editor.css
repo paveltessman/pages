@@ -7,11 +7,11 @@ body {
 #editor {
   --ink: light-dark(#202020, #ededed);
   --accent: var(--color-primary);
-  --accent-fill: light-dark(#e2ebf3, #263747);
-  --accent-text: light-dark(#294761, #d2e4f4);
-  --accent-border: light-dark(#c2d3e2, #40586e);
-  --accent-hover: light-dark(#d3e2ef, #33495d);
-  --hover: light-dark(#eef4f9, #1d2a36);
+  --accent-fill: light-dark(#e8eaec, #323538);
+  --accent-text: light-dark(#383c40, #e0e2e4);
+  --accent-border: light-dark(#ced1d4, #515559);
+  --accent-hover: light-dark(#dcdfe2, #42464a);
+  --hover: light-dark(#f2f3f4, #252729);
   accent-color: var(--accent);
   --line: light-dark(#e3e3e3, #393939);
   --soft: light-dark(#f7f7f7, #151515);
@@ -76,13 +76,13 @@ body {
 }
 #editor .new,
 #editor .primary {
-  background: var(--accent-fill);
-  color: var(--accent-text);
-  border-color: var(--accent-border);
+  background: light-dark(black, white);
+  color: var(--surface);
+  border-color: transparent;
 }
 #editor .new:hover,
 #editor .primary:hover {
-  background: var(--accent-hover);
+  background: light-dark(#262626, #dedede);
 }
 #editor .workspace {
   display: grid;

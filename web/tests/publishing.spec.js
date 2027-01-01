@@ -20,9 +20,9 @@ test("publish a multilingual site and isolate HTML", async ({
   const news = page.getByRole("checkbox", { name: "News & notes" });
   await news.check();
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect(news).toHaveCSS("accent-color", "rgb(150, 184, 213)");
+  await expect(news).toHaveCSS("accent-color", "rgb(180, 184, 188)");
   await page.emulateMedia({ colorScheme: "light" });
-  await expect(news).toHaveCSS("accent-color", "rgb(72, 105, 134)");
+  await expect(news).toHaveCSS("accent-color", "rgb(96, 100, 104)");
   await expect(page.getByText("News & notes", { exact: true })).toHaveCount(1);
   await news.uncheck();
   await expect(news).not.toBeChecked();
@@ -109,12 +109,14 @@ test("theme follows the system until changed and syncs across pages", async ({
   await expect(source).toHaveCSS("background-color", "rgb(0, 0, 0)");
   const newPage = page.locator("#editor .new");
   const create = page.locator("#editor .primary");
-  await expect(newPage).toHaveCSS("background-color", "rgb(38, 55, 71)");
-  await expect(create).toHaveCSS("background-color", "rgb(38, 55, 71)");
+  await expect(newPage).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(create).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(create).toHaveCSS("color", "rgb(0, 0, 0)");
   await page.emulateMedia({ colorScheme: "light" });
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(newPage).toHaveCSS("background-color", "rgb(226, 235, 243)");
-  await expect(create).toHaveCSS("background-color", "rgb(226, 235, 243)");
+  await expect(newPage).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(create).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(create).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(page.locator(".topbar > :last-child")).toHaveId("theme");
   await expect(page.locator("#theme span:visible")).toHaveCSS(
     "mask-image",

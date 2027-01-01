@@ -7,7 +7,7 @@
   --color-input: #d6dbdd;
   --color-ring: var(--color-primary);
   --color-muted-foreground: #737e83;
-  --color-primary: light-dark(#486986, #96b8d5);
+  --color-primary: light-dark(#606468, #b4b8bc);
   --color-primary-foreground: light-dark(white, black);
   --color-destructive: #b32631;
   --color-muted: #536170;
