@@ -1,0 +1,80 @@
+import { test, expect } from "@playwright/test";
+import assert from "node:assert/strict";
+
+test("publish a multilingual site and isolate HTML", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto("/manage");
+  await page.locator("#editor #slug").fill("hello");
+  await page.getByLabel("Language code").fill("en");
+  await page.getByLabel("Page tag").fill("News & notes");
+  await button("Add tag").click();
+  await page.locator("#source").fill("# Hello");
+  await button("Preview").click();
+  await page.frameLocator("iframe").locator("h1").waitFor();
+  await button("Close").click();
+  await button("Publish page").click();
+  await page.getByText("Page published.").waitFor();
+  await button("Set as home page").click();
+  await page.getByText("Current home page").waitFor();
+  await page.locator("#source").fill("# Draft");
+  await button("Add translation").click();
+  await page.getByLabel("Translation language").fill("ru");
+  await button("Open translation").click();
+  await page.locator("#format").selectOption("html");
+  await page
+    .locator("#source")
+    .fill(
+      '<h1>Привет</h1><script>try{parent.document.title="unsafe"}catch{document.body.dataset.result="isolated"}</script>',
+    );
+  await button("Preview").click();
+  await page.frameLocator("iframe").locator("h1").waitFor();
+  assert.equal(
+    await page
+      .frameLocator("iframe")
+      .locator("body")
+      .getAttribute("data-result"),
+    null,
+  );
+  await button("Close").click();
+  await button("Publish version").click();
+  await page.getByText("Version 1 published.").waitFor();
+  await page.getByRole("button", { name: /^en/ }).click();
+  assert.equal(await page.locator("#source").inputValue(), "# Draft");
+  await page.locator(".version").click();
+  assert.equal(
+    await page.getByLabel("Revision source").inputValue(),
+    "# Hello",
+  );
+  await button("Close").click();
+  await button("Publish version").click();
+  await page.getByText("Version 2 published.").waitFor();
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.goto("/");
+  assert.equal(await page.locator("h1").innerText(), "Draft");
+  await page.locator("#theme").click();
+  await page.getByText("News & notes").click();
+  await page.getByText("hello").click();
+  await page.locator('[hreflang="ru"]').click();
+  await page
+    .frameLocator("iframe")
+    .locator('body[data-result="isolated"]')
+    .waitFor();
+  assert.equal(await page.title(), "hello");
+  const plain = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  await plain.goto("/");
+  assert.equal(await plain.locator("h1").innerText(), "Draft");
+  assert(await plain.locator("#theme").isHidden());
+
+  await plain.goto("/manage/hello?language=ru");
+  await expect(plain.locator("#source")).toHaveValue(/Привет/);
+  await plain.close();
+});

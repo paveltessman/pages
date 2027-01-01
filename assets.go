@@ -9,6 +9,9 @@ import (
 //go:embed web/dist/styles.css
 var sharedCSS string
 
+//go:embed web/dist/editor.css
+var editorCSS string
+
 //go:embed web/dist/article.css
 var articleCSS string
 

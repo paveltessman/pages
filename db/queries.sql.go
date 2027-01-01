@@ -90,7 +90,7 @@ func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVers
 }
 
 const latestVersion = `-- name: LatestVersion :one
-SELECT version, source, format FROM page_versions
+SELECT version, source, format, language FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ?1
   AND language = coalesce(nullif(CAST(?2 AS TEXT), ''), default_language)
@@ -103,15 +103,21 @@ type LatestVersionParams struct {
 }
 
 type LatestVersionRow struct {
-	Version int64
-	Source  string
-	Format  string
+	Version  int64
+	Source   string
+	Format   string
+	Language string
 }
 
 func (q *Queries) LatestVersion(ctx context.Context, arg LatestVersionParams) (LatestVersionRow, error) {
 	row := q.db.QueryRowContext(ctx, latestVersion, arg.Slug, arg.Language)
 	var i LatestVersionRow
-	err := row.Scan(&i.Version, &i.Source, &i.Format)
+	err := row.Scan(
+		&i.Version,
+		&i.Source,
+		&i.Format,
+		&i.Language,
+	)
 	return i, err
 }
 

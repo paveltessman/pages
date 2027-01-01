@@ -1,6 +1,6 @@
 # Pages
 
-Publish a Markdown document or self-contained HTML page at a stable URL and keep every published revision.
+Publish a personal site from Markdown and self-contained HTML. Each page has a stable path, shared tags and a separate revision history for each translation.
 
 ## Run locally
 
@@ -13,12 +13,33 @@ make run
 ```
 
 Open [the management UI](http://127.0.0.1:8080/manage), enter a path such as
-`llm-cost-calculator`, and paste an HTML document. You can try the
+`llm-cost-calculator`, select **HTML**, and paste an HTML document. You can try the
 [sample calculator](llm-cost-calculator.html). Publish the page and share its
-`/hosted/llm-cost-calculator` URL. Open the page in the management UI to publish a new
+`/public/llm-cost-calculator` URL. Open the page in the management UI to publish a new
 version or view earlier source under **Version history**.
 
 For Markdown, choose **Markdown** under **Format**, paste the text, publish, and open the public URL. The reader starts with your system theme. Use the theme button to switch or **Print** for a light, document-only printout. Goldmark renders GitHub-flavored Markdown, including tables and task lists. Embedded HTML is disabled. Each revision keeps its original source and format.
+
+## Organize a site
+
+1. Choose a language code such as `en` on creation. Leaving it blank assigns
+   `und` (undetermined), which is also the language of pages migrated from v1.
+2. Add tags in the editor. Publishing saves the page and its tags together.
+   A tag such as **blog** links to `/tags?tag=blog`. Removing its last
+   assignment removes the section from public navigation.
+3. Use **Add translation** to start a new language. For example, publishing
+   `ru` on the calculator creates `/public/llm-cost-calculator?language=ru`.
+   The original language stays at the plain URL. Language drafts are held
+   in memory while switching between them. Publish before leaving the editor.
+4. Choose **Set as home page** on a published page to redirect `/` to it.
+   Until a home page is selected, the root lists all published pages.
+5. Select a version to inspect it. **Copy to editor** puts its source and
+   format into your draft. Publish to create a new revision.
+
+**Upgrading from v1** — back up SQLite before startup. The migration keeps
+page IDs, slugs and history. Update existing links from `/hosted/{slug}` to
+`/public/{slug}`. Old URLs return 404. All published pages are public,
+including pages without tags.
 
 ## Deploy with Docker Compose
 
@@ -77,13 +98,13 @@ sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 ```
 
 Both viewing and publishing under `/manage` require credentials. Published pages under
-`/hosted/` remain public. Keep the Compose port bound to loopback so external requests
+`/public/` remain public. Keep the Compose port bound to loopback so external requests
 go through Caddy.
 
-## Hosting document
+## HTML isolation
 
-Hosted documents run in a browser sandbox that allows JavaScript and gives each document
-an opaque origin. Features that require a normal origin, such as cookies and local
+The public reader loads HTML in a sandboxed iframe that allows JavaScript and gives each document
+an opaque origin. The editor preview disables scripts. Features that require a normal origin, such as cookies and local
 storage, and form submissions are unavailable in hosted documents.
 
 ## Develop
@@ -102,8 +123,11 @@ use `make run ARGS="-addr 127.0.0.1:8081 -db dev.sqlite"`.
   module tidiness, runs vet, builds the binary and runs golangci-lint.
   Install golangci-lint v2.13.2 to match CI.
 
-The Markdown reader uses `markdown.templ` with the small TypeScript entry in
-`web/src/reader.ts`. The current form editor mounts a React source size
-indicator from `web/src/manage.tsx`. Shared Tailwind styles in
+The Markdown reader uses `public.templ` with the small TypeScript entry in
+`web/src/reader.ts`. The React editor starts in `web/src/manage.tsx`. The basic form remains
+available without JavaScript. Shared Tailwind styles in
 `web/src/styles.css` scan the root templ files and React sources. The
-[management API](docs/management-api.md) supports the next editor features.
+[management API](docs/management-api.md) powers the React editor.
+
+For browser tests, run `make frontend`, then `npm --prefix web run playwright -- install chromium`
+once. Run `make browser-test` to build Pages and test it with a temporary database.

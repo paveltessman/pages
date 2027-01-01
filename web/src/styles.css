@@ -4,6 +4,12 @@
 @source "../../*.templ";
 
 @theme static {
+  --color-input: #d6dbdd;
+  --color-ring: #13745e;
+  --color-muted-foreground: #737e83;
+  --color-primary: #126953;
+  --color-primary-foreground: white;
+  --color-destructive: #b32631;
   --color-muted: #536170;
   --font-sans: system-ui, sans-serif;
 }

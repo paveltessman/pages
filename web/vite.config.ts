@@ -11,6 +11,7 @@ export default defineConfig({
         manage: "src/manage.tsx",
         reader: "src/reader.ts",
         styles: "src/styles.css",
+        editor: "src/editor.css",
         article: "src/reader.css",
       },
       output: {

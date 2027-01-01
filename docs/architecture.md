@@ -108,9 +108,10 @@ transaction as the revision, and an empty list clears them. The public tag list
 comes from assigned tags. Changing the main page updates a singleton reference
 to a published page. It starts unset, and the query returns `sql.ErrNoRows`.
 
-The current form editor and hosted routes use the default translation. The
-[management API](management-api.md) exposes translations, tags and home page
-selection. Public navigation is still pending.
+The React editor uses the [management API](management-api.md) for translations,
+tags and home page selection. Public links use `?language=` to select a
+translation. The basic form handles direct editor links without JavaScript.
+The root shows a page index until the publisher selects a home page.
 
 Back up the database before upgrading. The down migration refuses to remove
 language, tag or home page data that v1 cannot store.

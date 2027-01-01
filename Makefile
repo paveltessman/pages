@@ -36,3 +36,7 @@ lint: frontend ## Run golangci-lint
 	golangci-lint run
 
 check: check-no-lint lint ## Run all checks
+
+.PHONY: browser-test
+browser-test: build ## Test publishing and public navigation in Chromium
+	npm --prefix web run playwright -- test

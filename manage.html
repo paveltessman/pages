@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .New}}New page{{else}}{{.Slug}}{{end}} · Pages</title>
 <link rel="stylesheet" href="/manage/assets/styles.css">
+<link rel="stylesheet" href="/manage/assets/editor.css">
 <script type="module" src="/manage/assets/manage.js"></script>
-<style>
+<style id="fallback">
 :root { color-scheme: light; font-family: system-ui, sans-serif; color: #24292f; background: #f7f8fa; }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -39,6 +40,8 @@ button { margin-top: 1rem; }
 </style>
 </head>
 <body>
+{{if not .Error}}<div id="editor" data-limit="{{.SourceLimit}}" data-slug="{{.Slug}}"></div>{{end}}
+<div id="basic">
 <header><a href="/manage">Pages</a></header>
 <div class="layout">
 <aside>
@@ -53,11 +56,11 @@ button { margin-top: 1rem; }
 </aside>
 <main>
 <h1>{{if .New}}New page{{else}}{{.Slug}}{{end}}</h1>
-{{if not .New}}<p>Public URL <a href="/hosted/{{.Slug}}">/hosted/{{.Slug}}</a></p>{{end}}
+{{if not .New}}<p>Public URL <a href="/public/{{.Slug}}{{if .Language}}?language={{.Language}}{{end}}">/public/{{.Slug}}{{if .Language}}?language={{.Language}}{{end}}</a></p>{{end}}
 {{if or .Created .Updated}}<p class="notice" role="status">Version {{.Version}} published.</p>{{end}}
 {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
 {{if .History}}
-<p><a href="/manage/{{.Slug}}">Back to the editor</a></p>
+<p><a href="/manage/{{.Slug}}{{if .Language}}?language={{.Language}}{{end}}">Back to the editor</a></p>
 <label for="source">{{if eq .Format "markdown"}}Markdown{{else}}HTML{{end}} source for version {{.Version}}</label>
 <textarea id="source" readonly spellcheck="false">
 {{.Source}}</textarea>
@@ -68,6 +71,7 @@ button { margin-top: 1rem; }
 <input id="slug" name="slug" value="{{.Slug}}" placeholder="llm-cost-calculator" maxlength="100" pattern="[a-z0-9]+(\x2d[a-z0-9]+)*" aria-describedby="path-help" required>
 <p id="path-help">Use lowercase letters, digits, and single hyphens between words.</p>
 {{end}}
+<input type="hidden" name="language" value="{{.Language}}">
 <label for="format">Format</label>
 <select id="format" name="format">
 <option value="html">HTML</option>
@@ -76,7 +80,6 @@ button { margin-top: 1rem; }
 <label for="source">Source</label>
 <textarea id="source" name="source" spellcheck="false" required>
 {{.Source}}</textarea>
-<div id="source-size" data-limit="{{.SourceLimit}}"></div>
 <button type="submit">{{if .New}}Publish page{{else}}Publish new version{{end}}</button>
 </form>
 {{end}}
@@ -86,12 +89,13 @@ button { margin-top: 1rem; }
 <ul>
 {{$view := .}}
 {{range $index, $version := .Versions}}
-<li><a href="/manage/{{$view.Slug}}?version={{.Version}}"{{if and $view.History (eq .Version $view.Version)}} aria-current="true"{{end}}>Version {{.Version}}</a><span>{{.PublishedAt}}{{if eq $index 0}} · Live{{end}}</span></li>
+<li><a href="/manage/{{$view.Slug}}?version={{.Version}}{{if $view.Language}}&amp;language={{$view.Language}}{{end}}"{{if and $view.History (eq .Version $view.Version)}} aria-current="true"{{end}}>Version {{.Version}}</a><span>{{.PublishedAt}}{{if eq $index 0}} · Live{{end}}</span></li>
 {{end}}
 </ul>
 </section>
 {{end}}
 </main>
+</div>
 </div>
 </body>
 </html>

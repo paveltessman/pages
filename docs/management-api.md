@@ -14,7 +14,7 @@ API responses use JSON with `Cache-Control: no-store`.
 | GET `/pages/{slug}` | 200 with editor data. Optional query parameters are `language` and `version`. |
 | POST `/pages` | Create a page and first revision. Returns 201 with `{"slug":"notes"}`. |
 | POST `/pages/{slug}/versions` | Publish a revision or add a translation. Returns 201 with the slug. |
-| PUT `/home` | Send `{"slug":"notes"}`. Returns 200 with `{"home":"notes"}`. This stores the selection for the upcoming public router. |
+| PUT `/home` | Send `{"slug":"notes"}`. Returns 200 with `{"home":"notes"}`. The root redirect changes immediately. |
 | POST `/preview` | Send `{"source":"# Notes"}`. Returns 200 with an `html` string rendered from Markdown without saving. |
 
 ## Publishing
@@ -59,8 +59,8 @@ GET `/pages/notes?language=ru&version=1` returns a document like this.
 
 Omit version for the latest revision. History is newest first for the selected
 language. Tags and available languages always describe the current page.
-Treat HTML source as untrusted. Preview it only in a sandboxed iframe with
-`allow-scripts` and without `allow-same-origin`.
+Treat HTML source as untrusted. Use a sandboxed iframe without script permissions for editor preview. The published iframe uses
+`allow-scripts` without `allow-same-origin`.
 
 ## Errors
 

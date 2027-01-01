@@ -18,9 +18,10 @@ type app struct {
 func newHandler(conn *sql.DB) http.Handler {
 	a := app{publisher: pages.New(conn), db: db.New(conn)}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/manage", http.StatusFound)
-	})
+	mux.HandleFunc("GET /{$}", a.home)
+	mux.HandleFunc("GET /tags", a.tag)
+	mux.HandleFunc("GET /public/{slug}", a.publicPage)
+	mux.HandleFunc("GET /public/{slug}/document", a.document)
 	mux.HandleFunc("GET /manage", a.manage)
 	mux.HandleFunc("POST /manage", a.publish)
 	mux.HandleFunc("GET /manage/{slug}", a.manage)
@@ -28,8 +29,9 @@ func newHandler(conn *sql.DB) http.Handler {
 	mux.HandleFunc("GET /assets/reader.js", asset("text/javascript", readerJS))
 	mux.HandleFunc("GET /manage/assets/manage.js", asset("text/javascript", manageJS))
 	mux.HandleFunc("GET /manage/assets/styles.css", asset("text/css", sharedCSS))
+	mux.HandleFunc("GET /manage/assets/editor.css", asset("text/css", editorCSS))
 	a.registerAPI(mux)
-	mux.HandleFunc("GET /hosted/{slug}", a.hosted)
+
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 

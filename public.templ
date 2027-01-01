@@ -1,0 +1,57 @@
+package main
+
+import "net/url"
+import "strconv"
+
+templ publicDocument(page reader, nonce string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ page.Title }</title>
+			@templ.Raw("<style>" + sharedCSS + articleCSS + "</style>")
+		</head>
+		<body>
+			<header>
+				<nav aria-label="Sections">
+					<a href="/" class="brand">Home</a>
+					for _, tag := range page.Tags {
+						<a href={ "/tags?tag=" + url.QueryEscape(tag) } aria-current={ strconv.FormatBool(tag == page.Tag) }>{ tag }</a>
+					}
+				</nav>
+				if len(page.Languages)>1 {
+					<nav aria-label="Language">
+						for _, lang := range page.Languages {
+							<a href={ "/public/" + page.Slug + "?language=" + url.QueryEscape(lang) } hreflang={ lang } aria-current={ strconv.FormatBool(lang == page.Language) }>{ lang }</a>
+						}
+					</nav>
+				}
+				<div id="tools" hidden>
+					<button class="font-sans" id="theme" type="button">Dark mode</button>
+					if page.Frame=="" {
+						<button class="font-sans" id="print" type="button">Print</button>
+					}
+				</div>
+			</header>
+			if page.Slug=="" {
+				<main class="index">
+					<h1>{ page.Title }</h1>
+					for _, slug:=range page.Pages {
+						<a href={ "/public/" + slug }>{ slug }<span aria-hidden="true">↗</span></a>
+					}
+					if len(page.Pages)==0 {
+						<p>No pages published yet.</p>
+					}
+				</main>
+			} else if page.Frame!="" {
+				<iframe title={ page.Slug } sandbox="allow-scripts" referrerpolicy="no-referrer" src={ page.Frame }></iframe>
+			} else {
+				<main lang={ page.Language }>
+					@templ.Raw(page.Article)
+				</main>
+			}
+			<script nonce={ nonce } src="/assets/reader.js" defer></script>
+		</body>
+	</html>
+}
