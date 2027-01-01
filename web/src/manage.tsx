@@ -130,10 +130,12 @@ function Inspector({
 
 function Editor({
   initial,
+  revision,
   site,
   limit,
 }: {
   initial?: Page;
+  revision?: Page;
   site: Catalog;
   limit: number;
 }) {
@@ -156,7 +158,7 @@ function Editor({
       : "",
   );
   const [error, setError] = useState("");
-  const [modal, setModal] = useState<Modal>();
+  const [modal, setModal] = useState<Modal | undefined>(revision ? { revision } : undefined);
   const key = initial ? language : "";
   const draft = drafts[key];
   const bytes = size(draft.source);
@@ -552,32 +554,22 @@ function Editor({
 async function mount(root: HTMLElement) {
   const slug = root.dataset.slug!;
   const params = new URLSearchParams(location.search);
-  const [site, initial] = await Promise.all([
+  const language = params.get("language") ?? "";
+  const version = Number(params.get("version"));
+  const [site, initial, revision] = await Promise.all([
     api<Catalog>("pages"),
-    slug ? readPage(slug, params.get("language") ?? "") : undefined,
+    slug ? readPage(slug, language) : undefined,
+    slug && version ? readPage(slug, language, version) : undefined,
   ]);
-  // Leave the basic editor intact if someone started typing before the API responded.
-  if (
-    document.querySelector("#basic :focus") ||
-    document.getElementById("basic")?.dataset.edited
-  )
-    return;
-  document.getElementById("basic")?.remove();
-  document.getElementById("fallback")?.remove();
   createRoot(root).render(
-    <Editor site={site} initial={initial} limit={Number(root.dataset.limit)} />,
+    <Editor site={site} initial={initial} revision={revision} limit={Number(root.dataset.limit)} />,
   );
 }
 
 const root = document.getElementById("editor");
-if (root && !new URLSearchParams(location.search).has("version")) {
-  const basic = document.getElementById("basic");
-  basic?.addEventListener(
-    "input",
-    () => {
-      basic.dataset.edited = "true";
-    },
-    { once: true },
-  );
-  mount(root).catch(console.error);
+if (root) {
+  mount(root).catch((error) => {
+    console.error(error);
+    root.innerHTML = '<p role="alert">Could not load the editor. <a href="">Retry</a></p>';
+  });
 }

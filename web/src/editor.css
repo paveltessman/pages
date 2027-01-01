@@ -1,4 +1,6 @@
-body:has(#editor .workspace) {
+#editor > p, #editor noscript p { display: block; margin: 2rem; }
+#editor noscript:has(p) + #loading { display: none; }
+body {
   margin: 0;
   background: var(--surface);
 }

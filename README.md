@@ -124,8 +124,7 @@ use `make run ARGS="-addr 127.0.0.1:8081 -db dev.sqlite"`.
   Install golangci-lint v2.13.2 to match CI.
 
 The Markdown reader uses `public.templ` with the small TypeScript entry in
-`web/src/reader.ts`. The React editor starts in `web/src/manage.tsx`. The basic form remains
-available without JavaScript. Shared Tailwind styles in
+`web/src/reader.ts`. The React editor mounts in `manage.templ` and starts in `web/src/manage.tsx`. Editing requires JavaScript. Shared Tailwind styles in
 `web/src/styles.css` scan the root templ files and React sources. The
 [management API](docs/management-api.md) powers the React editor.
 

@@ -26,7 +26,7 @@ func TestMarkdown(t *testing.T) {
 	if !strings.Contains(doc, "<h1>Hello</h1>") || !strings.Contains(doc, "<table>") || strings.Contains(doc, "alert(1)") {
 		t.Fatal("unexpected Markdown output")
 	}
-	if !strings.Contains(request("/manage/notes", nil, 200), `value="markdown" selected`) {
+	if !strings.Contains(request("/manage/api/pages/notes", nil, 200), `"format":"markdown"`) {
 		t.Fatal("format lost")
 	}
 	form.Set("format", "unknown")
@@ -37,8 +37,8 @@ func TestMarkdown(t *testing.T) {
 	if request("/public/notes/document", nil, 200) != "<p>New</p>" {
 		t.Fatal("expected raw HTML")
 	}
-	history := request("/manage/notes?version=1", nil, 200)
-	if !strings.Contains(history, "Markdown source for version 1") || !strings.Contains(history, "# Hello") {
+	history := request("/manage/api/pages/notes?version=1", nil, 200)
+	if !strings.Contains(history, `"format":"markdown"`) || !strings.Contains(history, "# Hello") {
 		t.Fatal("lost original Markdown")
 	}
 }

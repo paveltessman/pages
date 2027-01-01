@@ -52,6 +52,10 @@ test("publish a multilingual site and isolate HTML", async ({
   await button("Close").click();
   await button("Publish version").click();
   await page.getByText("Version 2 published.").waitFor();
+  await page.goto("/manage/hello?language=en&version=1");
+  await expect(page.getByLabel("Revision source")).toHaveValue("# Hello");
+  await button("Close").click();
+  await expect(page.locator("#source")).toHaveValue("# Draft");
   await page.setViewportSize({ width: 375, height: 812 });
   assert(
     await page.evaluate(
@@ -75,7 +79,7 @@ test("publish a multilingual site and isolate HTML", async ({
   assert(await plain.locator("#theme").isHidden());
 
   await plain.goto("/manage/hello?language=ru");
-  await expect(plain.locator("#source")).toHaveValue(/Привет/);
+  await expect(plain.locator("noscript p")).toBeVisible();
   await plain.close();
 });
 
@@ -109,4 +113,14 @@ test("theme follows the system until changed and syncs across pages", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await page.reload();
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
+});
+
+test("show only the editor shell during startup and offer retry on failure", async ({ page }) => {
+  const request = new Promise((resolve) => page.route("**/manage/api/pages", resolve));
+  await page.goto("/manage");
+  const route = await request;
+  await expect(page.locator("#basic")).toHaveCount(0);
+  await expect(page.getByRole("status")).toBeVisible();
+  await route.abort();
+  await expect(page.getByRole("alert")).toBeVisible();
 });

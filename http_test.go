@@ -102,14 +102,9 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	}
 	current := request("GET", editorURL, nil, "")
 	checkStatus(current, http.StatusOK)
-	if strings.Contains(current.Body.String(), replacement) || !strings.Contains(current.Body.String(), "&lt;/textarea&gt;&lt;script&gt;") {
-		t.Fatal("the management page did not escape the submitted HTML")
+	if strings.Contains(current.Body.String(), "textarea") || !strings.Contains(current.Body.String(), `id="editor"`) {
+		t.Fatal("expected only the React editor shell")
 	}
-	history := request("GET", editorURL+"?version=1", nil, "")
-	checkStatus(history, http.StatusOK)
-	if !strings.Contains(history.Body.String(), "HTML source for version 1") ||
-		!strings.Contains(history.Body.String(), "LLM cost calculator") {
-		t.Fatal("version history did not display the original source")
-	}
+	checkStatus(request("GET", editorURL+"?version=1", nil, ""), http.StatusOK)
 	checkStatus(request("GET", editorURL+"?version=3", nil, ""), http.StatusNotFound)
 }
