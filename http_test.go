@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,10 +62,7 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.sqlite")
 	a := newTestApp(t, path)
 	request, checkStatus := a.request, a.checkStatus
-	sample, err := os.ReadFile("llm-cost-calculator.html")
-	if err != nil {
-		t.Fatal(err)
-	}
+	sample := []byte("<p>helow</p>")
 
 	const slug = "llm-cost-calculator"
 	const publicURL = "/public/" + slug + "/document"
