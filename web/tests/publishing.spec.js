@@ -28,9 +28,10 @@ test("publish a multilingual site and isolate HTML", async ({
   await page.getByLabel("Search tags").fill("Uncreated tag");
   await expect(page.getByText("No matching tags.")).toBeVisible();
   await page.locator("#source").fill("# Hello");
-  await button("Preview").click();
-  await page.frameLocator("iframe").locator("h1").waitFor();
-  await button("Close").click();
+  await expect(button("Preview")).toHaveCount(0);
+  await expect(
+    page.locator(".footer").getByRole("button", { name: "Publish page" }),
+  ).toBeVisible();
   await button("Publish page").click();
   await page.getByText("Page published.").waitFor();
   await button("Set as home page").click();
@@ -43,16 +44,6 @@ test("publish a multilingual site and isolate HTML", async ({
     .fill(
       '<h1>Привет</h1><script>try{parent.document.title="unsafe"}catch{document.body.dataset.result="isolated"}</script>',
     );
-  await button("Preview").click();
-  await page.frameLocator("iframe").locator("h1").waitFor();
-  assert.equal(
-    await page
-      .frameLocator("iframe")
-      .locator("body")
-      .getAttribute("data-result"),
-    null,
-  );
-  await button("Close").click();
   await button("Publish version").click();
   await page.getByText("Version 1 published.").waitFor();
   await page.getByLabel("Page language").selectOption("en");
@@ -112,9 +103,7 @@ test("theme follows the system until changed and syncs across pages", async ({
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(newPage).toHaveCSS("background-color", "rgb(0, 0, 0)");
   await expect(publish).toHaveCSS("background-color", "rgb(0, 0, 0)");
-  await expect(page.locator(".toolbar .actions > :last-child")).toHaveId(
-    "theme",
-  );
+  await expect(page.locator(".topbar > :last-child")).toHaveId("theme");
   await expect(page.locator("#theme span:visible")).toHaveCSS(
     "mask-image",
     /svg/,
@@ -233,48 +222,33 @@ test("find published pages by title or slug", async ({ page, request }) => {
 
 test("create and edit a tag before assigning pages", async ({ page }) => {
   await page.goto("/manage");
-  await page.getByText("Manage tags").click();
+  await page.getByRole("link", { name: "Tags", exact: true }).click();
   await page.locator("#theme").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByRole("button", { name: "New tag" }).click();
-  const dialog = page.getByRole("dialog");
-  async function expectCompactDialog() {
-    const extraSpace = await dialog.evaluate((element) => {
-      const buttons = element.querySelector(".actions");
-      return (
-        element.getBoundingClientRect().bottom -
-        buttons.getBoundingClientRect().bottom -
-        parseFloat(getComputedStyle(element).paddingBottom)
-      );
-    });
-    expect(extraSpace).toBeLessThan(2);
-  }
-  await expectCompactDialog();
-  await dialog.getByLabel("Name").fill("Travel");
-  await dialog.getByLabel("Description").fill("Trip reports");
-  await dialog.getByText("Create tag").click();
-  await page
-    .locator("section")
-    .filter({ hasText: "Travel" })
-    .getByText("Edit")
-    .click();
-  await expect(dialog.getByLabel("Description")).toHaveValue("Trip reports");
-  await expectCompactDialog();
-  await dialog.getByLabel("Name").fill("Field trips");
-  await dialog.getByLabel("Description").fill("Reports from the field");
-  await dialog.getByLabel("Show in public navigation").uncheck();
-  await dialog.getByText("Save changes").click();
-  await page.getByRole("link", { name: "Field trips" }).click();
-  await expect(page.locator("main")).toContainText("Reports from the field");
-  await expect(page.locator("header")).not.toContainText("Field trips");
-  await page.goto("/manage?section=tags");
-  await page
-    .locator("section")
-    .filter({ hasText: "Field trips" })
-    .getByText("Edit")
-    .click();
+  const settings = page.getByRole("main");
+  await settings.getByLabel("Name").fill("Travel");
+  await settings.getByLabel("Description").fill("Trip reports");
+  await settings.getByText("Create tag").click();
+  await page.getByRole("button", { name: "Travel" }).click();
+  await expect(settings.getByLabel("Description")).toHaveValue("Trip reports");
+
+  await settings.getByLabel("Name").fill("Field trips");
+  await settings.getByLabel("Description").fill("Reports from the field");
+  await settings.getByLabel("Show in public navigation").uncheck();
+  await settings.getByText("Save changes").click();
+  await expect(settings.getByRole("heading")).toHaveText("Field trips");
+  const popup = page.waitForEvent("popup");
+  await settings.getByText("View tag").click();
+  const publicTag = await popup;
+  await expect(publicTag.locator("main")).toContainText(
+    "Reports from the field",
+  );
+  await expect(publicTag.locator("header")).not.toContainText("Field trips");
+  await publicTag.close();
+  await expect(settings.getByLabel("Name")).toHaveValue("Field trips");
   page.once("dialog", (d) => d.accept());
-  await dialog.getByText("Delete tag").click();
+  await settings.getByText("Delete tag").click();
   await expect(page.getByText("Field trips")).toHaveCount(0);
 });
 
@@ -323,46 +297,42 @@ test("manage languages and persist the reader choice across tags", async ({
   });
   await page.goto("/manage?section=languages");
   await expect(page.getByText("Add language")).toHaveCount(0);
-  const dialog = page.getByRole("dialog");
-  const russian = page.locator("section").filter({ hasText: "Русский" });
-  await russian.getByText("Edit").click();
-  await dialog.getByLabel("Enabled on the public site").uncheck();
-  await dialog.getByText("Save changes").click();
+  const settings = page.getByRole("main");
+  const russian = page.getByRole("button", { name: /Русский/ });
+  await russian.click();
+  await settings.getByLabel("Enabled on the public site").uncheck();
+  await settings.getByText("Save changes").click();
   await expect(russian).toContainText("Disabled");
-  await russian.getByText("Edit").click();
-  await dialog.getByRole("link", { name: "reports", exact: true }).click();
+  await russian.click();
+  await settings.getByRole("link", { name: "reports", exact: true }).click();
   await expect(page.getByLabel("Page language")).toHaveValue("ru");
   await expect(page.locator("#source")).toHaveValue("");
   await page.getByLabel("Page language").selectOption("en");
   await expect(page.locator("#source")).toHaveValue("Reports");
   await page.goto("/manage?section=languages");
-  await russian.getByText("Edit").click();
-  await dialog.getByLabel("Enabled on the public site").check();
-  await dialog.getByText("Save changes").click();
-  await expect(dialog).toHaveCount(0);
+  await russian.click();
+  await settings.getByLabel("Enabled on the public site").check();
+  await settings.getByText("Save changes").click();
+  await expect(russian).not.toContainText("Disabled");
   await page.reload();
   await expect(russian).toContainText("Русский");
-  await page
-    .locator("section")
-    .filter({ hasText: "English" })
-    .getByText("Edit")
-    .click();
+  await page.getByRole("button", { name: "English" }).click();
   await expect(
-    dialog.getByRole("link", { name: "reports", exact: true }),
+    settings.getByRole("link", { name: "reports", exact: true }),
   ).toHaveCount(0);
-  await expect(dialog.getByText("Delete language")).toHaveCount(0);
-  await dialog.getByText("Cancel").click();
+  await expect(settings.getByText("Delete language")).toHaveCount(0);
+
   await page.goto("/manage?section=tags");
-  const tag = page.locator("section").filter({ hasText: "Reports" }).first();
-  await tag.getByText("Edit").click();
-  await dialog.getByLabel("Description").fill("All reports");
-  await dialog.getByLabel("Language").selectOption("ru");
-  await dialog.getByLabel("Name").fill("Отчёты");
-  await dialog.getByLabel("Description").fill("Все отчёты");
-  await dialog.getByLabel("Language").selectOption("en");
-  await expect(dialog.getByLabel("Description")).toHaveValue("All reports");
-  await dialog.getByText("Save changes").click();
-  await expect(tag).toContainText("All reports");
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await settings.getByLabel("Description").fill("All reports");
+  await settings.getByLabel("Language").selectOption("ru");
+  await settings.getByLabel("Name").fill("Отчёты");
+  await settings.getByLabel("Description").fill("Все отчёты");
+  await settings.getByLabel("Language").selectOption("en");
+  await expect(settings.getByLabel("Description")).toHaveValue("All reports");
+  await settings.getByText("Save changes").click();
+  await expect(settings.getByLabel("Description")).toHaveValue("All reports");
+  await expect(settings.getByText("Save changes")).toBeEnabled();
   await page.goto("/public/reports");
   const other = await page.context().newPage();
   await other.goto("/tags?tag=Reports");
@@ -372,4 +342,57 @@ test("manage languages and persist the reader choice across tags", async ({
   await expect(page.locator("h1")).toHaveText("Отчёты");
   await expect(page.locator(".tag-description")).toHaveText("Все отчёты");
   await expect(page.locator(".brand")).toHaveText("Главная");
+});
+
+test("management sections share navigation on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/manage");
+  const bar = page.getByRole("navigation", { name: "Management" });
+  const sidebar = page.locator(".library");
+  for (const section of ["Tags", "Languages", "Pages"]) {
+    const link = bar.getByRole("link", { name: section });
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
+    await expect(sidebar.getByRole("searchbox")).toBeVisible();
+    await expect(sidebar.locator(".new")).toHaveCount(
+      section === "Languages" ? 0 : 1,
+    );
+    await expect(page.getByRole("main")).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+  }
+});
+
+test("switch sections in place and preserve history and draft warnings", async ({
+  page,
+}) => {
+  await page.goto("/manage");
+  const bar = page.getByRole("navigation", { name: "Management" });
+  await bar.evaluate((element) => {
+    window.managementBar = element;
+  });
+  async function active(name) {
+    await expect(bar.getByRole("link", { name })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    assert(await bar.evaluate((element) => element === window.managementBar));
+  }
+  await page.locator("#source").fill("Keep this draft");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await bar.getByText("Tags").click();
+  await expect(page.locator("#source")).toHaveValue("Keep this draft");
+  page.once("dialog", (dialog) => dialog.accept());
+  await bar.getByText("Tags").click();
+  await active("Tags");
+  await bar.getByText("Languages").click();
+  await active("Languages");
+  await page.goBack();
+  await active("Tags");
+  await page.goForward();
+  await active("Languages");
+  await bar.getByText("Pages").click();
+  await active("Pages");
+  await expect(page.locator("#source")).toHaveValue("");
 });

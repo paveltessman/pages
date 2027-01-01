@@ -1,19 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  Library,
+  Topbar,
+  NavigationContext,
+  useNavigation,
+  type Navigation,
+  type Section,
+} from "./library";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { clsx } from "clsx";
 import {
   ArrowUpRight,
-  BookOpen,
   Check,
   ChevronRight,
-  Eye,
   FileText,
-  Globe,
   History,
-  House,
   Languages,
-  Plus,
-  Search,
+  House,
   Tag,
   Upload,
   X,
@@ -30,82 +33,8 @@ import {
 } from "./api";
 
 type Draft = Content & { title?: string; page?: Page; dirty?: boolean };
-type Modal = { html: string } | { revision: Page };
 const empty: Draft = { source: "", format: "markdown" };
 const size = (source: string) => new TextEncoder().encode(source).length;
-
-function Library({ catalog, current }: { catalog: Catalog; current: string }) {
-  const [query, search] = useState("");
-  const term = query.trim().toLowerCase();
-  const pages = catalog.pages.filter(
-    ({ slug, title }) =>
-      title.toLowerCase().includes(term) || slug.toLowerCase().includes(term),
-  );
-  return (
-    <aside className="library">
-      <div className="brand">
-        <BookOpen size={24} />
-        Pages
-      </div>
-      <a className="button new" href="/manage">
-        <Plus />
-        New page
-      </a>
-      <a className="button" href="/manage?section=tags" target="_self">
-        <Tag />
-        Manage tags
-      </a>
-      <a className="button" href="/manage?section=languages" target="_self">
-        <Languages />
-        Manage languages
-      </a>
-      <label className="search">
-        <Search />
-        <Input
-          type="search"
-          placeholder="Title or slug"
-          aria-label="Find a page"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-        />
-      </label>
-      <h2>
-        Published <span>{catalog.pages.length}</span>
-      </h2>
-      <nav aria-label="Published pages">
-        {pages.map(({ slug, title }) => (
-          <a
-            key={slug}
-            href={"/manage/" + slug}
-            title={slug}
-            aria-current={current === slug ? "page" : undefined}
-          >
-            <FileText />
-            <span>{title || slug}</span>
-            {slug === catalog.home && <House aria-label="Home page" />}
-          </a>
-        ))}
-        {!pages.length && (
-          <p>{query ? "No matching pages." : "Your pages will appear here."}</p>
-        )}
-      </nav>
-      <a className="site" href="/" target="_blank" rel="noreferrer">
-        <Globe />
-        View website
-        <ArrowUpRight />
-      </a>
-    </aside>
-  );
-}
-
-function ThemeButton() {
-  return (
-    <button id="theme" type="button">
-      <span>Dark mode</span>
-      <span>Light mode</span>
-    </button>
-  );
-}
 
 type TagDetail = {
   id: string;
@@ -128,15 +57,19 @@ function TagManager({
   const [editing, setEditing] = useState<TagDetail>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
+  useNavigation(saving, setError);
 
-  const [language, setLanguage] = useState("");
+  const [language, setLanguage] = useState("en");
   const [originals, setOriginals] = useState<TagTexts>({});
   const [drafts, setDrafts] = useState<TagTexts>({});
   const [loading, setLoading] = useState(false);
   const requestId = useRef(0);
   const base = !originals.en ? "en" : "";
   const current = drafts[language] ?? { name: "", description: "" };
+
+  useEffect(() => {
+    void open(initial[0]);
+  }, [initial]);
 
   async function open(tag?: TagDetail) {
     const request = ++requestId.current;
@@ -146,7 +79,7 @@ function TagManager({
     setDrafts({});
     setLanguage("en");
     setLoading(!!tag);
-    dialog.current?.showModal();
+
     if (!tag) return;
     try {
       const translated = await api<TagTexts>(
@@ -198,7 +131,7 @@ function TagManager({
           a.name.localeCompare(b.name),
         ),
       );
-      dialog.current?.close();
+      await open(saved);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -220,7 +153,7 @@ function TagManager({
     try {
       await api("tags/" + tag.id, {}, "DELETE");
       setTags(tags.filter((t) => t.id !== tag.id));
-      dialog.current?.close();
+      await open(tags.find((t) => t.id !== tag.id));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -229,143 +162,139 @@ function TagManager({
   }
 
   return (
-    <div className="workspace">
-      <Library catalog={site} current="" />
-      <main className="tag-manager">
-        <div className="toolbar row">
-          <h1>Tags</h1>
-          <div className="actions">
-            <button className="primary" onClick={() => open()}>
-              <Plus />
-              New tag
-            </button>
-            <ThemeButton />
-          </div>
-        </div>
-        {!tags.length && <p>No tags yet. Choose New tag to create one.</p>}
-        {tags.map((tag) => (
-          <section key={tag.id}>
-            <div className="row">
-              <a href={"/tags?tag=" + encodeURIComponent(tag.name)}>
-                {tag.name} <ArrowUpRight />
-              </a>
-              <div className="actions">
-                {tag.hidden && <small>Hidden from navigation</small>}
-                <button onClick={() => open(tag)}>Edit</button>
-              </div>
-            </div>
-            {tag.description && <p>{tag.description}</p>}
-          </section>
-        ))}
-        <dialog
-          ref={dialog}
-          aria-labelledby="tag-title"
-          onCancel={(e) => {
-            if (saving) e.preventDefault();
-          }}
-          onClose={() => dialog.current?.querySelector("form")?.reset()}
-        >
-          <form
-            key={editing?.id ?? "new"}
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save(e.currentTarget);
-            }}
+    <>
+      <Library
+        section="Tags"
+        items={tags}
+        create={() => open()}
+        disabled={saving}
+        match={(tag, term) => tag.name.toLowerCase().includes(term)}
+        render={(tag) => (
+          <button
+            key={tag.id}
+            disabled={saving}
+            aria-current={editing?.id === tag.id ? "true" : undefined}
+            onClick={() => open(tag)}
           >
-            <h2 id="tag-title">{editing ? "Edit tag" : "New tag"}</h2>
+            <Tag />
+            <span>{tag.name}</span>
+            {tag.hidden && <small>Hidden</small>}
+          </button>
+        )}
+      />
+      <main className="settings">
+        <div className="row heading">
+          <h1>{editing?.name ?? "New tag"}</h1>
+          {editing && (
+            <a
+              href={"/tags?tag=" + encodeURIComponent(editing.name)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View tag <ArrowUpRight />
+            </a>
+          )}
+        </div>
+        <form
+          key={requestId.current}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(e.currentTarget);
+          }}
+        >
+          {editing && (
+            <label>
+              Language
+              <select
+                value={language}
+                disabled={loading || saving}
+                onChange={(e) => setLanguage(e.target.value)}
+              >
+                {!base && <option value="">Original</option>}
+                {site.languages.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Name
+            <Input
+              name="name"
+              disabled={loading || saving}
+              required={language === base}
+              value={current.name}
+              onChange={(e) =>
+                setDrafts({
+                  ...drafts,
+                  [language]: { ...current, name: e.target.value },
+                })
+              }
+            />
+          </label>
+          <label>
+            Description
+            <textarea
+              name="description"
+              disabled={loading || saving}
+              value={current.description}
+              onChange={(e) =>
+                setDrafts({
+                  ...drafts,
+                  [language]: { ...current, description: e.target.value },
+                })
+              }
+            />
+          </label>
+          {language !== base && (
+            <small>Clear both fields to use the original tag text.</small>
+          )}
+          <label className="tag-option">
+            <input
+              type="checkbox"
+              name="visible"
+              disabled={saving}
+              defaultChecked={!editing?.hidden}
+            />
+            Show in public navigation
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <div className="actions">
             {editing && (
-              <label>
-                Language
-                <select
-                  value={language}
-                  disabled={loading || saving}
-                  onChange={(e) => setLanguage(e.target.value)}
-                >
-                  {!base && <option value="">Original</option>}
-                  {site.languages.map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label>
-              Name
-              <Input
-                name="name"
-                disabled={loading || saving}
-                required={language === base}
-                value={current.name}
-                onChange={(e) =>
-                  setDrafts({
-                    ...drafts,
-                    [language]: { ...current, name: e.target.value },
-                  })
-                }
-              />
-            </label>
-            <label>
-              Description
-              <textarea
-                name="description"
-                disabled={loading || saving}
-                value={current.description}
-                onChange={(e) =>
-                  setDrafts({
-                    ...drafts,
-                    [language]: { ...current, description: e.target.value },
-                  })
-                }
-              />
-            </label>
-            {language !== base && (
-              <small>Clear both fields to use the original tag text.</small>
-            )}
-            <label className="tag-option">
-              <input
-                type="checkbox"
-                name="visible"
-                defaultChecked={!editing?.hidden}
-              />
-              Show in public navigation
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <div className="actions">
-              {editing && (
-                <button
-                  className="delete-tag"
-                  type="button"
-                  disabled={saving}
-                  onClick={() => remove(editing)}
-                >
-                  Delete tag
-                </button>
-              )}
               <button
+                className="delete-tag"
                 type="button"
                 disabled={saving}
-                onClick={() => dialog.current?.close()}
+                onClick={() => remove(editing)}
               >
-                Cancel
+                Delete tag
               </button>
-              <button className="primary" disabled={saving || loading}>
-                {editing ? "Save changes" : "Create tag"}
-              </button>
-            </div>
-          </form>
-        </dialog>
+            )}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => open(editing)}
+            >
+              Reset
+            </button>
+            <button className="primary" disabled={saving || loading}>
+              {editing ? "Save changes" : "Create tag"}
+            </button>
+          </div>
+        </form>
       </main>
-    </div>
+    </>
   );
 }
 
 function Inspector({
-  modal,
+  revision,
   close,
   restore,
 }: {
-  modal: Modal;
+  revision: Page;
   close: () => void;
   restore: (p: Page) => void;
 }) {
@@ -377,34 +306,14 @@ function Inspector({
     <dialog ref={dialog} onClose={close} aria-labelledby="modal-title">
       <div className="row">
         <h2 id="modal-title">
-          {"html" in modal
-            ? "Preview"
-            : "Version " +
-              modal.revision.version +
-              " · " +
-              modal.revision.language}
+          Version {revision.version} · {revision.language}
         </h2>
         <button onClick={close} aria-label="Close">
           <X />
         </button>
       </div>
-      {"html" in modal ? (
-        <>
-          <iframe sandbox="" title="Draft preview" srcDoc={modal.html} />
-          <small>Scripts are disabled in preview.</small>
-        </>
-      ) : (
-        <>
-          <textarea
-            aria-label="Revision source"
-            readOnly
-            value={modal.revision.source}
-          />
-          <button onClick={() => restore(modal.revision)}>
-            Copy to editor
-          </button>
-        </>
-      )}
+      <textarea aria-label="Revision source" readOnly value={revision.source} />
+      <button onClick={() => restore(revision)}>Copy to editor</button>
     </dialog>
   );
 }
@@ -460,9 +369,7 @@ function Editor({
       : "",
   );
   const [error, setError] = useState("");
-  const [modal, setModal] = useState<Modal | undefined>(
-    revision ? { revision } : undefined,
-  );
+  const [selectedRevision, setSelectedRevision] = useState(revision);
   const key = initial ? language : "";
   const draft = drafts[key];
   const bytes = size(draft.source);
@@ -473,59 +380,12 @@ function Editor({
     Object.values(drafts).some((d) => d.dirty) || tagsChanged || titleChanged;
   const path = "/public/" + slug + "?language=" + encodeURIComponent(language);
 
-  const [opening, setOpening] = useState(false);
+  const navigation = useNavigation(busy, setError, dirty);
   useEffect(() => {
     if (!dirty) return;
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-
-  async function openPage(url: URL, mode: "push" | "replace" | "back") {
-    if (busy && mode !== "replace") {
-      if (mode === "back") restoreEntry();
-      return;
-    }
-    const id = ++navigationId;
-    if (
-      mode !== "replace" &&
-      dirty &&
-      !confirm("Discard unpublished changes?")
-    ) {
-      if (mode === "back") restoreEntry();
-      setOpening(false);
-      return;
-    }
-    setOpening(true);
-    try {
-      const data = await loadEditor(url);
-      if (id !== navigationId) return;
-      if (mode === "push") history.pushState(entry + 1, "", url);
-      if (mode === "replace") history.replaceState(entry, "", url);
-      showEditor(data);
-      window.scrollTo(0, 0);
-    } catch (error) {
-      if (id !== navigationId) return;
-      if (mode === "back") restoreEntry();
-      setOpening(false);
-      if (mode === "replace") {
-        // Creation succeeded. Retry the destination without submitting twice.
-        window.removeEventListener("beforeunload", warn);
-        location.replace(url);
-        return;
-      }
-      setError(error instanceof Error ? error.message : "Could not load page.");
-    }
-  }
-
-  useEffect(() => {
-    function traverse() {
-      if (history.state === entry && location.href === currentURL && !opening)
-        return;
-      void openPage(new URL(location.href), "back");
-    }
-    window.addEventListener("popstate", traverse);
-    return () => window.removeEventListener("popstate", traverse);
-  });
 
   async function run(task: () => Promise<void>) {
     setError("");
@@ -589,7 +449,7 @@ function Editor({
     if (!initial) {
       const url = new URL("/manage/" + slug.trim(), location.href);
       url.searchParams.set("published", "created");
-      await openPage(url, "replace");
+      await navigation.current.replace(url);
       return;
     }
     setNotice("Published. Updating version history…");
@@ -609,70 +469,29 @@ function Editor({
     setNotice("Version " + page.version + " published.");
     setCatalog(await loadCatalog());
   }
-  async function preview() {
-    const html =
-      draft.format === "markdown"
-        ? (await api<{ html: string }>("preview", { source: draft.source }))
-            .html
-        : draft.source;
-    setModal({
-      html:
-        draft.format === "markdown"
-          ? '<meta name="color-scheme" content="light dark">' + html
-          : html,
-    });
-  }
-
   return (
-    <div
-      className="workspace"
-      inert={opening}
-      aria-busy={opening}
-      onClick={(event) => {
-        if (
-          event.button ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
-        const link = (event.target as Element).closest<HTMLAnchorElement>(
-          ".library a[href]:not([target])",
-        );
-        if (!link) return;
-        event.preventDefault();
-        void openPage(new URL(link.href), "push");
-      }}
-    >
-      <Library catalog={catalog} current={initial?.slug ?? ""} />
-      <main>
-        <div className="toolbar row">
-          <div className="crumb">
+    <>
+      <Library
+        section="Pages"
+        items={catalog.pages}
+        match={({ title, slug }, term) =>
+          title.toLowerCase().includes(term) ||
+          slug.toLowerCase().includes(term)
+        }
+        render={({ slug, title }) => (
+          <a
+            key={slug}
+            href={"/manage/" + slug}
+            title={slug}
+            aria-current={initial?.slug === slug ? "page" : undefined}
+          >
             <FileText />
-            Pages
-            <ChevronRight />
-            <strong>{initial ? title || slug : "New page"}</strong>
-          </div>
-          <div className="actions">
-            <button
-              onClick={() => run(preview)}
-              disabled={busy || !draft.source}
-            >
-              <Eye />
-              Preview
-            </button>
-            <button
-              className="primary"
-              disabled={busy || bytes > limit}
-              onClick={() => run(publish)}
-            >
-              <Upload />
-              {initial ? "Publish version" : "Publish page"}
-            </button>
-            <ThemeButton />
-          </div>
-        </div>
+            <span>{title || slug}</span>
+            {slug === catalog.home && <House aria-label="Home page" />}
+          </a>
+        )}
+      />
+      <main>
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         <fieldset disabled={busy} className="canvas">
@@ -694,6 +513,7 @@ function Editor({
                   <span>/public/</span>
                   <Input
                     id="slug"
+                    autoComplete="off"
                     placeholder="my-first-post"
                     maxLength={100}
                     value={slug}
@@ -701,7 +521,7 @@ function Editor({
                   />
                 </div>
                 <small>
-                  Use lowercase letters, numbers and single hyphens.
+                  Lowercase letters, numbers and single hyphens.
                 </small>
               </>
             )}
@@ -749,6 +569,14 @@ function Editor({
                 <span className={clsx(bytes > limit && "over")}>
                   {bytes.toLocaleString()} / {limit.toLocaleString()} bytes
                 </span>
+                <button
+                  className="primary"
+                  disabled={busy || bytes > limit}
+                  onClick={() => run(publish)}
+                >
+                  <Upload />
+                  {initial ? "Publish version" : "Publish page"}
+                </button>
               </div>
             </div>
           </section>
@@ -860,9 +688,9 @@ function Editor({
                     key={v.version}
                     onClick={() =>
                       run(async () =>
-                        setModal({
-                          revision: await readPage(slug, language, v.version),
-                        }),
+                        setSelectedRevision(
+                          await readPage(slug, language, v.version),
+                        ),
                       )
                     }
                   >
@@ -881,22 +709,22 @@ function Editor({
           </aside>
         </fieldset>
       </main>
-      {modal && (
+      {selectedRevision && (
         <Inspector
-          modal={modal}
-          close={() => setModal(undefined)}
+          revision={selectedRevision}
+          close={() => setSelectedRevision(undefined)}
           restore={(p) => {
             if (
               !draft.dirty ||
               confirm("Replace your unpublished text with this revision?")
             ) {
               edit({ source: p.source, format: p.format });
-              setModal(undefined);
+              setSelectedRevision(undefined);
             }
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -944,52 +772,144 @@ function restoreEntry() {
   if (offset) history.go(offset);
 }
 
-function showEditor(data: Awaited<ReturnType<typeof loadEditor>>) {
-  currentURL = location.href;
-  entry = history.state;
-  root.dataset.slug = data.initial?.slug ?? "";
-  document.title =
-    (data.initial?.title || data.initial?.slug || "New page") + " · Pages";
-  app.render(
-    <Editor key={navigationId} {...data} limit={Number(root.dataset.limit)} />,
-  );
-}
+type View = {
+  section: Section;
+  title: string;
+  slug?: string;
+  content: ReactNode;
+};
 
-async function start() {
-  const url = new URL(currentURL);
-  if (
-    url.pathname === "/manage" &&
-    url.searchParams.get("section") === "languages"
-  ) {
+async function loadView(url: URL): Promise<View> {
+  const section = url.pathname === "/manage" && url.searchParams.get("section");
+  if (section === "languages") {
     const site = await loadCatalog();
-    document.title = "Languages · Pages";
-    app.render(
-      <div className="workspace">
-        <Library catalog={site} current="" />
-        <main className="tag-manager">
-          <LanguageManager site={site}>
-            <ThemeButton />
-          </LanguageManager>
-        </main>
-      </div>,
-    );
-  } else if (
-    url.pathname === "/manage" &&
-    url.searchParams.get("section") === "tags"
-  ) {
+    return {
+      section: "Languages",
+      title: "Languages",
+      content: <LanguageManager site={site} />,
+    };
+  }
+  if (section === "tags") {
     const [site, tags] = await Promise.all([
       loadCatalog(),
       api<TagDetail[]>("tags"),
     ]);
-    document.title = "Tags · Pages";
-    app.render(<TagManager site={site} initial={tags} />);
-  } else {
-    showEditor(await loadEditor(url));
+    return {
+      section: "Tags",
+      title: "Tags",
+      content: <TagManager site={site} initial={tags} />,
+    };
   }
+  const data = await loadEditor(url);
+  return {
+    section: "Pages",
+    title: data.initial?.title || data.initial?.slug || "New page",
+    slug: data.initial?.slug,
+    content: <Editor {...data} limit={Number(root.dataset.limit)} />,
+  };
 }
 
-start().catch((error) => {
-  console.error(error);
-  root.innerHTML =
-    '<p role="alert">Could not load the editor. <a href="">Retry</a></p>';
-});
+function Workspace({ initial }: { initial: View }) {
+  const [view, setView] = useState(initial);
+  const [viewId, setViewId] = useState(0);
+  const [opening, setOpening] = useState(false);
+  const navigation = useRef<Navigation>({
+    busy: false,
+    dirty: false,
+    setError: () => {},
+    replace: (url) => navigate(url, "replace"),
+  });
+  useEffect(() => {
+    root.dataset.slug = view.slug ?? "";
+    document.title = view.title + " · Pages";
+  }, [view]);
+  async function navigate(url: URL, mode: "push" | "replace" | "back") {
+    const { busy, dirty, setError } = navigation.current;
+    if (busy && mode !== "replace") {
+      if (mode === "back") restoreEntry();
+      return;
+    }
+    const id = ++navigationId;
+    if (
+      mode !== "replace" &&
+      dirty &&
+      !confirm("Discard unpublished changes?")
+    ) {
+      if (mode === "back") restoreEntry();
+      setOpening(false);
+      return;
+    }
+    setOpening(true);
+    try {
+      const data = await loadView(url);
+      if (id !== navigationId) return;
+      if (mode === "push") history.pushState(entry + 1, "", url);
+      if (mode === "replace") history.replaceState(entry, "", url);
+      currentURL = location.href;
+      entry = history.state;
+      setView(data);
+      setViewId(id);
+      setOpening(false);
+      window.scrollTo(0, 0);
+    } catch (error) {
+      if (id !== navigationId) return;
+      if (mode === "back") restoreEntry();
+      setOpening(false);
+      if (mode === "replace") {
+        // Creation succeeded. Retry the destination without submitting twice.
+        window.removeEventListener("beforeunload", warn);
+        location.replace(url);
+        return;
+      }
+      setError(error instanceof Error ? error.message : "Could not load page.");
+    }
+  }
+
+  useEffect(() => {
+    function traverse() {
+      if (history.state === entry && location.href === currentURL && !opening)
+        return;
+      void navigate(new URL(location.href), "back");
+    }
+    window.addEventListener("popstate", traverse);
+    return () => window.removeEventListener("popstate", traverse);
+  });
+
+  return (
+    <div
+      className="workspace"
+      inert={opening}
+      aria-busy={opening}
+      onClick={(event) => {
+        if (
+          event.button ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        const link = (event.target as Element).closest<HTMLAnchorElement>(
+          ".topbar nav a, .library a, .untranslated-pages a",
+        );
+        if (!link || event.defaultPrevented || link.target) return;
+        event.preventDefault();
+        if (link.matches(".topbar [aria-current]")) return;
+        void navigate(new URL(link.href), "push");
+      }}
+    >
+      <Topbar section={view.section} />
+      <NavigationContext.Provider value={navigation}>
+        <Fragment key={viewId}>{view.content}</Fragment>
+      </NavigationContext.Provider>
+    </div>
+  );
+}
+
+loadView(new URL(currentURL))
+  .then((initial) => app.render(<Workspace initial={initial} />))
+  .catch((error) => {
+    console.error(error);
+    root.innerHTML =
+      '<p role="alert">Could not load the editor. <a href="">Retry</a></p>';
+  });

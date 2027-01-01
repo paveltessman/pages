@@ -74,6 +74,7 @@ body {
   display: grid;
   grid-template-columns: 238px 1fr;
   min-height: 100dvh;
+  grid-template-rows: 60px 1fr;
 }
 #editor .library {
   background: var(--soft);
@@ -82,19 +83,30 @@ body {
   flex-direction: column;
   padding: 0 18px;
 }
-#editor .brand {
+#editor .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+  grid-column: 1 / -1;
   display: flex;
-  gap: 10px;
   align-items: center;
-  font-size: 21px;
-  font-weight: 740;
-  letter-spacing: -0.7px;
-  height: 70px;
+  gap: 16px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
 }
-#editor .brand svg {
-  width: 27px;
-  height: 27px;
-  color: var(--accent);
+#editor .topbar nav {
+  display: flex;
+  gap: 4px;
+  font-weight: 550;
+}
+#editor .library nav :where(button) {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  background: transparent;
+  border: none;
+  font: inherit;
 }
 #editor .new {
   justify-content: flex-start;
@@ -122,7 +134,7 @@ body {
 }
 #editor h2,
 #editor .site,
-#editor nav a,
+#editor nav :is(a, button),
 #editor .home {
   display: flex;
   align-items: center;
@@ -140,26 +152,26 @@ body {
 #editor nav {
   flex: 1;
 }
-#editor nav a,
+#editor nav :is(a, button),
 #editor .site {
   padding: 9px;
   border-radius: 7px;
 }
-#editor nav a span {
+#editor nav :is(a, button) span {
   flex: 1;
   overflow-wrap: anywhere;
 }
-#editor nav a:hover,
+#editor nav :is(a, button):hover,
 #editor .site:hover {
   background: light-dark(#eee, #303030);
 }
-#editor nav a[aria-current] {
+#editor nav :is(a, button)[aria-current] {
   color: var(--accent);
   background: light-dark(#e4e4e4, #383838);
   font-weight: 600;
 }
 #editor .site {
-  margin: 26px 0 18px;
+
   color: var(--quiet);
 }
 #editor .site svg:last-child {
@@ -167,7 +179,6 @@ body {
 }
 #editor .row,
 #editor .actions,
-#editor .crumb,
 #editor .slug,
 #editor form {
   display: flex;
@@ -178,20 +189,10 @@ body {
   justify-content: space-between;
   flex-wrap: wrap;
 }
-#editor .toolbar {
-  min-height: 70px;
-  border-bottom: 1px solid var(--line);
-  padding: 14px 3vw;
-}
-#editor .crumb,
 #editor small,
 #editor .footer,
 #editor nav p {
   color: var(--quiet);
-}
-#editor .crumb strong {
-  color: var(--ink);
-  overflow-wrap: anywhere;
 }
 #editor .canvas {
   background: var(--surface);
@@ -200,10 +201,13 @@ body {
   border: none;
   display: grid;
   grid-template-columns: 1fr 264px;
-  min-height: calc(100dvh - 70px);
+  min-height: calc(100dvh - 60px);
 }
+#editor .settings,
 #editor .writing {
   padding: 34px 3vw;
+}
+#editor .writing {
   display: flex;
   flex-direction: column;
 }
@@ -234,12 +238,19 @@ body {
   border-radius: 8px;
   padding-left: 12px;
   margin: 7px 0;
-  gap: 0;
+  gap: 2px;
   font: 14px monospace;
   color: var(--quiet);
 }
+#editor .slug span {
+  flex: none;
+}
 #editor .slug input {
+  flex: 1;
   border: none;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
   padding-left: 0;
   color: var(--ink);
 }
@@ -286,8 +297,11 @@ body {
   border: none;
   flex: 1;
 }
-#editor textarea:focus-visible {
-  outline-offset: -2px;
+#editor .paper textarea:focus-visible {
+  outline-offset: -1px;
+}
+#editor .footer .primary {
+  margin-left: auto;
 }
 #editor .paper .footer {
   font-size: 12px;
@@ -370,8 +384,7 @@ body {
 #editor dialog::backdrop {
   background: #00000070;
 }
-#editor dialog textarea,
-#editor iframe {
+#editor dialog textarea {
   width: 100%;
   margin: 15px 0;
   height: 65vh;
@@ -405,12 +418,28 @@ body {
     gap: 8px;
     padding: 10px 16px;
   }
-  #editor .brand {
-    height: auto;
+  #editor .topbar {
+    padding: 8px;
+    gap: 4px;
   }
-  #editor .new,
-  #editor .site {
+  #editor .topbar nav svg,
+  #editor .site span,
+  #editor .site svg:last-child {
+    display: none;
+  }
+  #editor .topbar nav {
+    gap: 0;
+  }
+  #editor .topbar nav a {
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+  #editor .library .search:first-child {
+    grid-area: 1 / 1;
+  }
+  #editor .new {
     margin: 0;
+    grid-area: 1 / 2;
   }
   #editor .library h2 {
     display: none;
@@ -420,13 +449,13 @@ body {
     overflow: auto;
     grid-column: 1/-1;
   }
-  #editor nav a {
+  #editor nav :is(a, button) {
     min-width: max-content;
   }
   #editor nav p {
     margin: 0;
   }
-  #editor .toolbar,
+  #editor .settings,
   #editor .writing {
     padding: 16px;
   }
@@ -442,68 +471,48 @@ body {
 @media (min-width: 1001px) {
   #editor .library {
     position: sticky;
-    top: 0;
-    height: 100dvh;
+    top: 60px;
+    height: calc(100dvh - 60px);
   }
   #editor .library nav {
     overflow: auto;
   }
   #editor .details {
     align-self: start;
-    max-height: calc(100dvh - 70px);
+    max-height: calc(100dvh - 60px);
     overflow: auto;
   }
   #editor .canvas {
     min-height: 0;
   }
   #editor .writing {
-    min-height: calc(100dvh - 70px);
+    min-height: calc(100dvh - 60px);
   }
   #editor [role="status"] + .canvas .writing {
-    min-height: calc(100dvh - 111px);
+    min-height: calc(100dvh - 101px);
   }
 }
-@media (max-width: 720px) {
-  #editor .site {
-    grid-column: 2;
-    grid-row: 2;
-    justify-content: center;
-    padding: 0;
-    font-size: 12px;
-  }
-  #editor .site svg:last-child {
-    display: none;
-  }
-  #editor nav {
-    grid-row: 3;
-  }
+#editor .settings .heading,
+#editor .settings form {
+  max-width: calc(740px - 6vw);
 }
-
-#editor .tag-manager {
+#editor .settings form {
+  display: grid;
+  gap: 1.25rem;
   overflow-wrap: anywhere;
 }
-#editor .tag-manager section {
-  border-top: 1px solid var(--line);
-  padding: 1rem 0;
-}
-#editor .tag-manager section a {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-#editor .tag-manager section p {
-  white-space: pre-wrap;
-  color: var(--quiet);
-  margin: 0.4rem 0 0;
-}
-#editor .tag-manager dialog {
-  width: min(460px, 94vw);
-  height: fit-content;
-}
-#editor .tag-manager form {
+#editor .settings label:not(.tag-option) {
   display: grid;
-  gap: 1rem;
+  gap: 7px;
 }
-#editor .tag-manager textarea {
+#editor .settings select {
+  width: 100%;
+}
+#editor .settings form a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#editor .settings textarea {
   min-height: 8rem;
   height: 8rem;
   padding: 10px;
@@ -511,27 +520,11 @@ body {
   border-radius: 6px;
   font: inherit;
 }
-#editor .tag-manager > p,
-#editor .tag-manager section {
-  margin: 0 3vw;
-}
-#editor .tag-manager h1 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-#editor .tag-manager dialog {
-  border: 1px solid light-dark(#c6c6c6, #656565);
-  background: light-dark(#fff, #202020);
-  box-shadow: 0 18px 60px #0006;
-}
-#editor .tag-manager dialog::backdrop {
-  background: #0009;
-}
-#editor .tag-manager .delete-tag {
+#editor .settings .delete-tag {
   margin-right: auto;
   color: light-dark(#ae2020, #ff9494);
 }
-#editor .tag-manager dialog .actions {
+#editor .settings form .actions {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
@@ -556,7 +549,7 @@ body {
   accent-color: var(--accent);
 }
 @media (min-width: 721px) {
-  #editor .library .search {
+  #editor .library .search:first-child {
     margin-top: 15px;
   }
 }
@@ -567,6 +560,12 @@ body {
   max-height: 28vh;
   overflow: auto;
 }
-#editor .tag-manager dialog { max-height: 92dvh; overflow: auto; }
-#editor .tag-manager section .actions { flex-wrap: wrap; }
 #editor .details select { width: 100%; }
+
+#editor .slug:focus-within,
+#editor :is(input, select, textarea):focus-visible:where(:not(.slug input)) {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+  box-shadow: none;
+}
