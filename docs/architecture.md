@@ -21,7 +21,7 @@ inspect previous revisions without losing their work.
 | `/` | Go redirects to the publisher's current choice of main page. |
 | `/public/{slug}` | Go loads the page, translation, and navigation from SQLite and renders the response with templ. |
 | `/manage` and `/manage/{slug}` | Go serves the embedded React app, including on direct visits to editor links. |
-| `/manage/api/...` | Proposed namespace for the editor's JSON endpoints, covered by the same access controls as the editor. |
+| `/manage/api/...` | [Editor JSON endpoints](management-api.md), covered by the same access controls as the editor. |
 
 Go resolves public URLs at request time. Publishing a new slug, editing a
 translation, changing tags, or choosing a different home page takes effect
@@ -108,8 +108,9 @@ transaction as the revision, and an empty list clears them. The public tag list
 comes from assigned tags. Changing the main page updates a singleton reference
 to a published page. It starts unset, and the query returns `sql.ErrNoRows`.
 
-The v1 HTTP routes still use the default translation. The management API and
-public navigation will expose these storage features in later steps.
+The current form editor and hosted routes use the default translation. The
+[management API](management-api.md) exposes translations, tags and home page
+selection. Public navigation is still pending.
 
 Back up the database before upgrading. The down migration refuses to remove
 language, tag or home page data that v1 cannot store.

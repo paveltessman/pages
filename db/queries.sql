@@ -30,7 +30,7 @@ WHERE slug = sqlc.arg(slug)
 ORDER BY version DESC LIMIT 1;
 
 -- name: GetVersion :one
-SELECT version, source, format FROM page_versions
+SELECT version, source, format, language, default_language FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = sqlc.arg(slug) AND version = sqlc.arg(version)
   AND language = coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), default_language);

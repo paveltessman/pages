@@ -56,7 +56,7 @@ func (q *Queries) CreatePage(ctx context.Context, arg CreatePageParams) (string,
 }
 
 const getVersion = `-- name: GetVersion :one
-SELECT version, source, format FROM page_versions
+SELECT version, source, format, language, default_language FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ?1 AND version = ?2
   AND language = coalesce(nullif(CAST(?3 AS TEXT), ''), default_language)
@@ -69,15 +69,23 @@ type GetVersionParams struct {
 }
 
 type GetVersionRow struct {
-	Version int64
-	Source  string
-	Format  string
+	Version         int64
+	Source          string
+	Format          string
+	Language        string
+	DefaultLanguage string
 }
 
 func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVersionRow, error) {
 	row := q.db.QueryRowContext(ctx, getVersion, arg.Slug, arg.Version, arg.Language)
 	var i GetVersionRow
-	err := row.Scan(&i.Version, &i.Source, &i.Format)
+	err := row.Scan(
+		&i.Version,
+		&i.Source,
+		&i.Format,
+		&i.Language,
+		&i.DefaultLanguage,
+	)
 	return i, err
 }
 

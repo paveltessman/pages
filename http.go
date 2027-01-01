@@ -25,6 +25,7 @@ func newHandler(conn *sql.DB) http.Handler {
 	mux.HandleFunc("POST /manage", a.publish)
 	mux.HandleFunc("GET /manage/{slug}", a.manage)
 	mux.HandleFunc("POST /manage/{slug}", a.publish)
+	a.registerAPI(mux)
 	mux.HandleFunc("GET /hosted/{slug}", a.hosted)
 	return http.NewCrossOriginProtection().Handler(mux)
 }
