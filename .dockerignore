@@ -7,3 +7,5 @@
 !db/**
 !llm-cost-calculator.html
 !markdown.html
+!internal/
+!internal/**

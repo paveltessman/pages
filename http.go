@@ -9,24 +9,22 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"regexp"
+
 	"strconv"
 	"strings"
 
 	"github.com/paveltessman/oneliners/db"
+	"github.com/paveltessman/oneliners/internal/pages"
 )
-
-const maxSourceSize = 2 << 20
 
 //go:embed manage.html
 var manageHTML string
 
 var manageTemplate = template.Must(template.New("manage").Parse(manageHTML))
-var validSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 type app struct {
-	conn *sql.DB
-	db   *db.Queries
+	publisher *pages.Service
+	db        *db.Queries
 }
 
 type editor struct {
@@ -44,7 +42,7 @@ type editor struct {
 }
 
 func newHandler(conn *sql.DB) http.Handler {
-	a := app{conn: conn, db: db.New(conn)}
+	a := app{publisher: pages.New(conn), db: db.New(conn)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/manage", http.StatusFound)
@@ -118,7 +116,7 @@ func (a app) manage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a app) publish(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 3*maxSourceSize+4096)
+	r.Body = http.MaxBytesReader(w, r.Body, 3*pages.MaxSourceSize+4096)
 	if err := r.ParseForm(); err != nil {
 		var sizeError *http.MaxBytesError
 		if errors.As(err, &sizeError) {
@@ -139,77 +137,44 @@ func (a app) publish(w http.ResponseWriter, r *http.Request) {
 		format = "html"
 	}
 	view := editor{Slug: slug, Source: source, New: creating, Format: format}
-	switch {
-	case format != "html" && format != "markdown":
-		view.Error = "Choose HTML or Markdown."
-	case !validSlug.MatchString(slug) || len(slug) > 100:
-		view.Error = "Use up to 100 lowercase letters, digits, and single hyphens between words."
-	case strings.TrimSpace(source) == "":
-		view.Error = "Paste the source before publishing."
-	case len(source) > maxSourceSize:
-		view.Error = "Source must be 2 MiB or smaller."
-	}
 	ctx := r.Context()
-	if !creating && view.Error != "" {
-		var err error
-		view.Versions, err = a.db.ListVersions(ctx, slug)
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		if len(view.Versions) == 0 {
-			http.NotFound(w, r)
-			return
-		}
-		view.Version = view.Versions[0].Version
-	}
-	if view.Error != "" {
-		a.render(w, r, http.StatusUnprocessableEntity, view)
-		return
-	}
-
-	params := db.PublishVersionParams{Slug: slug, Source: source, Format: format}
+	input := pages.PublishInput{Slug: slug, Source: source, Format: format}
+	var err error
+	action := "updated"
 	if creating {
-		err := a.create(r, params)
-		if errors.Is(err, sql.ErrNoRows) {
-			view.Error = "That path is already published. Open it from the page list to edit it."
-			a.render(w, r, http.StatusConflict, view)
-			return
-		}
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		http.Redirect(w, r, "/manage/"+slug+"?published=created", http.StatusSeeOther)
-		return
+		action = "created"
+		err = a.publisher.Create(ctx, input)
+	} else {
+		err = a.publisher.Publish(ctx, input)
 	}
-	count, err := a.db.PublishVersion(ctx, params)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if count == 0 {
+	var invalid pages.ValidationError
+	switch {
+	case err == nil:
+		http.Redirect(w, r, "/manage/"+slug+"?published="+action, http.StatusSeeOther)
+	case errors.Is(err, pages.ErrSlugTaken):
+		view.Error = "That path is already published. Open it from the page list to edit it."
+		a.render(w, r, http.StatusConflict, view)
+	case errors.Is(err, pages.ErrPageNotFound):
 		http.NotFound(w, r)
-		return
-	}
-	http.Redirect(w, r, "/manage/"+slug+"?published=updated", http.StatusSeeOther)
-}
+	case errors.As(err, &invalid):
+		view.Error = invalid.Error()
+		if !creating {
+			view.Versions, err = a.db.ListVersions(ctx, slug)
+			if err != nil {
+				internalError(w, err)
+				return
+			}
+			if len(view.Versions) == 0 {
+				http.NotFound(w, r)
+				return
+			}
+			view.Version = view.Versions[0].Version
+		}
 
-func (a app) create(r *http.Request, params db.PublishVersionParams) error {
-	ctx := r.Context()
-	tx, err := a.conn.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+		a.render(w, r, http.StatusUnprocessableEntity, view)
+	default:
+		internalError(w, err)
 	}
-	defer func() { _ = tx.Rollback() }()
-	queries := a.db.WithTx(tx)
-	if _, err := queries.CreatePage(ctx, params.Slug); err != nil {
-		return err
-	}
-	if _, err := queries.PublishVersion(ctx, params); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 func (a app) hosted(w http.ResponseWriter, r *http.Request) {
