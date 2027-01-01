@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,43 +12,55 @@ import (
 	"testing"
 )
 
-func TestPublishingAndVersionHistory(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "storage.sqlite")
+type testApp struct {
+	conn    *sql.DB
+	handler http.Handler
+	t       *testing.T
+}
+
+func newTestApp(t *testing.T, path string) *testApp {
+	t.Helper()
 	conn, err := openDB(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	closeDB := func(db io.Closer) {
-		t.Helper()
-		if err := db.Close(); err != nil {
+	t.Cleanup(func() {
+		if err := conn.Close(); err != nil {
 			t.Error(err)
 		}
+	})
+	return &testApp{conn, newHandler(conn), t}
+}
+
+func (a *testApp) request(method, path string, form url.Values, origin string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
 	}
-	defer closeDB(conn)
-	handler := newHandler(conn)
-	request := func(method, path string, form url.Values, origin string) *httptest.ResponseRecorder {
-		t.Helper()
-		var body io.Reader
-		if form != nil {
-			body = strings.NewReader(form.Encode())
-		}
-		req := httptest.NewRequest(method, path, body)
-		if form != nil {
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		}
-		if origin != "" {
-			req.Header.Set("Origin", origin)
-		}
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, req)
-		return response
+	req := httptest.NewRequest(method, path, body)
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
-	checkStatus := func(response *httptest.ResponseRecorder, want int) {
-		t.Helper()
-		if response.Code != want {
-			t.Fatalf("status = %d, want %d", response.Code, want)
-		}
+	if origin != "" {
+		req.Header.Set("Origin", origin)
 	}
+	response := httptest.NewRecorder()
+	a.handler.ServeHTTP(response, req)
+	return response
+}
+
+func (a *testApp) checkStatus(response *httptest.ResponseRecorder, want int) {
+	a.t.Helper()
+	if response.Code != want {
+		a.t.Fatalf("status = %d, want %d", response.Code, want)
+	}
+}
+
+func TestPublishingAndVersionHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "storage.sqlite")
+	a := newTestApp(t, path)
+	request, checkStatus := a.request, a.checkStatus
 	sample, err := os.ReadFile("llm-cost-calculator.html")
 	if err != nil {
 		t.Fatal(err)
@@ -76,15 +89,10 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	edit := url.Values{"source": {replacement}}
 	checkStatus(request("POST", editorURL, edit, "null"), http.StatusForbidden)
 	checkStatus(request("POST", editorURL, edit, ""), http.StatusSeeOther)
-	if err := conn.Close(); err != nil {
+	if err := a.conn.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := openDB(t.Context(), path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeDB(reopened)
-	handler = newHandler(reopened)
+	request = newTestApp(t, path).request
 	live = request("GET", publicURL, nil, "")
 	checkStatus(live, http.StatusOK)
 	if live.Body.String() != replacement {
@@ -105,24 +113,15 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 }
 
 func TestMarkdown(t *testing.T) {
-	conn, err := openDB(t.Context(), filepath.Join(t.TempDir(), "pages.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
-	handler := newHandler(conn)
+	a := newTestApp(t, filepath.Join(t.TempDir(), "pages.sqlite"))
 	request := func(path string, form url.Values, status int) string {
 		t.Helper()
-		req := httptest.NewRequest("GET", path, nil)
+		method := "GET"
 		if form != nil {
-			req = httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			method = "POST"
 		}
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		if w.Code != status {
-			t.Fatalf("%s returned %d", path, w.Code)
-		}
+		w := a.request(method, path, form, "")
+		a.checkStatus(w, status)
 		return w.Body.String()
 	}
 	source := "# Hello\n\n| A | B |\n|---|---|\n|1|2|\n\n<script>alert(1)</script>"
