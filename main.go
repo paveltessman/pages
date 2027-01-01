@@ -2,57 +2,17 @@ package main
 
 import (
 	"context"
-	"database/sql"
-	"embed"
 	"errors"
 	"flag"
-	"io/fs"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
-	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite"
+	"github.com/paveltessman/oneliners/db"
 )
-
-//go:embed db/migrations/*.sql
-var migrations embed.FS
-
-func openDB(ctx context.Context, path string) (*sql.DB, error) {
-	absolutePath, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	dsn := url.URL{Scheme: "file", Path: absolutePath}
-	params := url.Values{
-		"_pragma": {"busy_timeout(5000)", "foreign_keys(ON)", "journal_mode(WAL)"},
-	}
-	dsn.RawQuery = params.Encode()
-	conn, err := sql.Open("sqlite", dsn.String())
-	if err != nil {
-		return nil, err
-	}
-	conn.SetMaxOpenConns(1)
-	migrationDir, err := fs.Sub(migrations, "db/migrations")
-	if err != nil {
-		_ = conn.Close()
-		return nil, err
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, migrationDir, goose.WithDisableGlobalRegistry(true))
-	if err == nil {
-		_, err = provider.Up(ctx)
-	}
-	if err != nil {
-		_ = conn.Close()
-		return nil, err
-	}
-	return conn, nil
-}
 
 func run() error {
 	addr := flag.String("addr", "127.0.0.1:8080", "HTTP listen address")
@@ -61,7 +21,7 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	conn, err := openDB(ctx, *path)
+	conn, err := db.Open(ctx, *path)
 	if err != nil {
 		return err
 	}
