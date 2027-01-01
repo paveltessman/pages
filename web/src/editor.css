@@ -44,8 +44,7 @@ body {
   background: var(--surface);
 }
 #editor button,
-#editor .button,
-#editor select {
+#editor .button {
   display: inline-flex;
   gap: 0.45rem;
   align-items: center;
@@ -298,7 +297,7 @@ body {
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
 }
-#editor .paper select {
+#editor .paper [data-slot="select-trigger"] {
   padding: 5px 8px;
 }
 #editor textarea {
@@ -520,7 +519,7 @@ body {
   display: grid;
   gap: 7px;
 }
-#editor .settings select {
+#editor .settings [data-slot="select-trigger"] {
   width: 100%;
 }
 #editor .settings form a {
@@ -577,10 +576,10 @@ body {
   max-height: 28vh;
   overflow: auto;
 }
-#editor .details select { width: 100%; }
+#editor .details [data-slot="select-trigger"] { width: 100%; }
 
 #editor .slug:focus-within,
-#editor :is(input, select, textarea):focus-visible:where(:not(.slug input)) {
+#editor :is(input, [data-slot="select-trigger"], textarea):focus-visible:where(:not(.slug input)) {
   border-color: var(--accent);
   outline: 1px solid var(--accent);
   outline-offset: 0;
@@ -611,3 +610,5 @@ body {
   padding: 8px;
   border: none;
 }
+
+#editor button[data-slot="select-trigger"] { justify-content: space-between; }

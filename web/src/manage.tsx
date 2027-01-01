@@ -1,3 +1,10 @@
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "./ui/select";
 import { useFeedback } from "./feedback";
 import {
   Library,
@@ -211,18 +218,25 @@ function TagManager({
           {editing && (
             <label>
               Language
-              <select
-                value={language}
+              <Select
+                value={language || "_original"}
                 disabled={loading || saving}
-                onChange={(e) => setLanguage(e.target.value)}
+                onValueChange={(code) =>
+                  setLanguage(code === "_original" ? "" : code)
+                }
               >
-                {!base && <option value="">Original</option>}
-                {site.languages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Language">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {!base && <SelectItem value="_original">Original</SelectItem>}
+                  {site.languages.map((l) => (
+                    <SelectItem key={l.code} value={l.code}>
+                      {l.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           )}
           <label>
@@ -559,17 +573,20 @@ function Editor({
             <div className="paper">
               <div className="row">
                 <label htmlFor="source">Source</label>
-                <select
-                  id="format"
-                  aria-label="Format"
+                <Select
                   value={draft.format}
-                  onChange={(e) =>
-                    edit({ format: e.target.value as Content["format"] })
+                  onValueChange={(format) =>
+                    edit({ format: format as Content["format"] })
                   }
                 >
-                  <option value="markdown">Markdown</option>
-                  <option value="html">HTML</option>
-                </select>
+                  <SelectTrigger id="format" aria-label="Format">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="markdown">Markdown</SelectItem>
+                    <SelectItem value="html">HTML</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <textarea
                 id="source"
@@ -585,7 +602,7 @@ function Editor({
               <div className="row footer">
                 <span>
                   {draft.dirty || titleChanged
-                    ? "Unpublished changes"
+                    ? "Unsaved changes"
                     : draft.page
                       ? "Version " + draft.page.version
                       : "Draft"}
@@ -624,24 +641,27 @@ function Editor({
                 <Languages />
                 Language
               </h2>
-              <select
-                aria-label="Page language"
+              <Select
                 value={language}
                 disabled={busy}
-                onChange={(e) => {
-                  const code = e.target.value;
+                onValueChange={(code) => {
                   if (initial) void run(() => switchTo(code));
                   else setLanguage(code);
                 }}
               >
-                {site.languages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.name} ({l.code}){!l.enabled && " · Disabled"}
-                    {initial && !languages.includes(l.code) && " · New"}
-                    {drafts[l.code]?.dirty && " •"}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Page language">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {site.languages.map((l) => (
+                    <SelectItem key={l.code} value={l.code}>
+                      {l.name} ({l.code}){!l.enabled && " · Disabled"}
+                      {initial && !languages.includes(l.code) && " · New"}
+                      {drafts[l.code]?.dirty && " •"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               {initial && !languages.includes(language) && (
                 <small>Save to add this translation.</small>
               )}

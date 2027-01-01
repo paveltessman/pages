@@ -15,7 +15,8 @@ test("publish a multilingual site and isolate HTML", async ({
   }
   await page.goto("/manage");
   await page.locator("#editor #slug").fill("hello");
-  await page.getByLabel("Page language").selectOption("en");
+  await page.getByLabel("Page language").click();
+  await page.getByRole("option", { name: /^English/ }).click();
   await page.getByLabel("Search tags").fill("NEWS");
   const news = page.getByRole("checkbox", { name: "News & notes" });
   await news.check();
@@ -49,8 +50,10 @@ test("publish a multilingual site and isolate HTML", async ({
   await button("Set as home page").click();
   await page.getByText("Current home page").waitFor();
   await page.locator("#source").fill("# Draft");
-  await page.getByLabel("Page language").selectOption("ru");
-  await page.locator("#format").selectOption("html");
+  await page.getByLabel("Page language").click();
+  await page.getByRole("option", { name: /^Русский/ }).click();
+  await page.locator("#format").click();
+  await page.getByRole("option", { name: /^HTML/ }).click();
   await page
     .locator("#source")
     .fill(
@@ -58,7 +61,8 @@ test("publish a multilingual site and isolate HTML", async ({
     );
   await button("Save").click();
   await page.getByText("Version 1 saved.").waitFor();
-  await page.getByLabel("Page language").selectOption("en");
+  await page.getByLabel("Page language").click();
+  await page.getByRole("option", { name: /^English/ }).click();
   assert.equal(await page.locator("#source").inputValue(), "# Draft");
   await page.locator(".version").click();
   assert.equal(
@@ -341,9 +345,10 @@ test("manage languages and persist the reader choice across tags", async ({
   await expect(russian).toContainText("Disabled");
   await russian.click();
   await settings.getByRole("link", { name: "reports", exact: true }).click();
-  await expect(page.getByLabel("Page language")).toHaveValue("ru");
+  await expect(page.getByLabel("Page language")).toContainText("(ru)");
   await expect(page.locator("#source")).toHaveValue("");
-  await page.getByLabel("Page language").selectOption("en");
+  await page.getByLabel("Page language").click();
+  await page.getByRole("option", { name: /^English/ }).click();
   await expect(page.locator("#source")).toHaveValue("Reports");
   await page.goto("/manage?section=languages");
   await russian.click();
@@ -361,10 +366,12 @@ test("manage languages and persist the reader choice across tags", async ({
   await page.goto("/manage?section=tags");
   await page.getByRole("button", { name: "Reports", exact: true }).click();
   await settings.getByLabel("Description").fill("All reports");
-  await settings.getByLabel("Language").selectOption("ru");
+  await settings.getByLabel("Language").click();
+  await page.getByRole("option", { name: /^Русский/ }).click();
   await settings.getByLabel("Name").fill("Отчёты");
   await settings.getByLabel("Description").fill("Все отчёты");
-  await settings.getByLabel("Language").selectOption("en");
+  await settings.getByLabel("Language").click();
+  await page.getByRole("option", { name: /^English/ }).click();
   await expect(settings.getByLabel("Description")).toHaveValue("All reports");
   await settings.getByText("Save changes").click();
   await expect(settings.getByLabel("Description")).toHaveValue("All reports");
