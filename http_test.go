@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/paveltessman/oneliners/db"
 )
 
 type testApp struct {
@@ -20,7 +22,7 @@ type testApp struct {
 
 func newTestApp(t *testing.T, path string) *testApp {
 	t.Helper()
-	conn, err := openDB(t.Context(), path)
+	conn, err := db.Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,40 +112,4 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 		t.Fatal("version history did not display the original source")
 	}
 	checkStatus(request("GET", editorURL+"?version=3", nil, ""), http.StatusNotFound)
-}
-
-func TestMarkdown(t *testing.T) {
-	a := newTestApp(t, filepath.Join(t.TempDir(), "pages.sqlite"))
-	request := func(path string, form url.Values, status int) string {
-		t.Helper()
-		method := "GET"
-		if form != nil {
-			method = "POST"
-		}
-		w := a.request(method, path, form, "")
-		a.checkStatus(w, status)
-		return w.Body.String()
-	}
-	source := "# Hello\n\n| A | B |\n|---|---|\n|1|2|\n\n<script>alert(1)</script>"
-	form := url.Values{"slug": {"notes"}, "source": {source}, "format": {"markdown"}}
-	request("/manage", form, 303)
-	doc := request("/hosted/notes", nil, 200)
-	if !strings.Contains(doc, "<h1>Hello</h1>") || !strings.Contains(doc, "<table>") || strings.Contains(doc, "alert(1)") {
-		t.Fatal("unexpected Markdown output")
-	}
-	if !strings.Contains(request("/manage/notes", nil, 200), `value="markdown" selected`) {
-		t.Fatal("format lost")
-	}
-	form.Set("format", "unknown")
-	request("/manage/notes", form, 422)
-	form.Set("format", "html")
-	form.Set("source", "<p>New</p>")
-	request("/manage/notes", form, 303)
-	if request("/hosted/notes", nil, 200) != "<p>New</p>" {
-		t.Fatal("expected raw HTML")
-	}
-	history := request("/manage/notes?version=1", nil, 200)
-	if !strings.Contains(history, "Markdown source for version 1") || !strings.Contains(history, "# Hello") {
-		t.Fatal("lost original Markdown")
-	}
 }

@@ -7,28 +7,27 @@ import (
 	"html/template"
 	"net/http"
 
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/extension"
+	"github.com/paveltessman/oneliners/internal/markdown"
 )
 
 //go:embed markdown.html
 var markdownHTML string
 
 var markdownTemplate = template.Must(template.New("document").Parse(markdownHTML))
-var markdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
 
 func serveMarkdown(w http.ResponseWriter, slug, source string) {
-	var article, page bytes.Buffer
-	if err := markdown.Convert([]byte(source), &article); err != nil {
+	var page bytes.Buffer
+	article, err := markdown.Render(source)
+	if err != nil {
 		internalError(w, err)
 		return
 	}
 	nonce := rand.Text()
-	// Keep Goldmark's safe defaults. Raw HTML and dangerous URLs are disabled.
+	// Only Goldmark output may bypass template escaping.
 	data := struct {
 		Title, Nonce string
 		Article      template.HTML
-	}{slug, nonce, template.HTML(article.String())}
+	}{slug, nonce, template.HTML(article)}
 	if err := markdownTemplate.Execute(&page, data); err != nil {
 		internalError(w, err)
 		return
