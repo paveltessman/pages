@@ -32,14 +32,13 @@ behavior and [the original concept](about.md) for background.
 
 ## Frontend and deployment
 
-The preferred direction is to statically export a Next.js frontend and embed the
-exported files in the Go binary. Keep Go and SQLite responsible for live content.
-Publishing a page, adding a translation, changing tags, or selecting a new main page
-should take effect without rebuilding the frontend or binary.
+Go renders public pages with templ and serves the embedded React management interface
+built with Vite. Both interfaces use Tailwind CSS. See the
+[V2 architecture](architecture.md) for design decisions and build details.
 
-One approach is for Go to handle redirects and requests for arbitrary page slugs, serve
-the embedded interface, and expose published content and navigation data to it. Keep
-management operations under the protected `/manage` routes.
+Go and SQLite handle live content. Publishing a page, adding a translation, changing
+tags, or selecting a new main page should take effect without rebuilding the frontend or
+binary. Keep management operations under the protected `/manage` routes.
 
 Self-contained HTML pages can run JavaScript in a sandbox today. Preserve that isolation
 when adding the top bar and language selector. One option is to keep those controls in
