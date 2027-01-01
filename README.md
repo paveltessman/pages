@@ -113,6 +113,10 @@ Run `make build` for the standalone Go binary or `make run` to start the
 server. Both run TypeScript checks and Vite first. To override server defaults,
 use `make run ARGS="-addr 127.0.0.1:8081 -db dev.sqlite"`.
 
+Air watches Go, templ, SQL and frontend files and restarts the server after
+a successful rebuild. Refresh the browser to see changes. The first run
+downloads Air and templ through Go. Query changes still need `make generate`.
+
 - `make frontend` builds the files embedded by Go. Run it before using Go
   commands directly on a fresh checkout and after editing frontend sources.
   Restart the binary to pick up changes.
