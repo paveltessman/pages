@@ -52,8 +52,12 @@ body {
 #editor .button:hover {
   background: light-dark(#eee, #303030);
 }
-#editor :disabled {
+#editor button.primary:disabled {
   opacity: 0.6;
+}
+#editor :disabled {
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
   cursor: default;
 }
 #editor :focus-visible {
@@ -488,9 +492,6 @@ body {
   #editor .writing {
     min-height: calc(100dvh - 60px);
   }
-  #editor [role="status"] + .canvas .writing {
-    min-height: calc(100dvh - 101px);
-  }
 }
 #editor .settings .heading,
 #editor .settings form {
@@ -568,4 +569,29 @@ body {
   outline: 1px solid var(--accent);
   outline-offset: 0;
   box-shadow: none;
+}
+#editor .toast {
+  position: fixed;
+  z-index: 4;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  max-width: min(26rem, 100vw - 2rem);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 20px #0002;
+  overflow-wrap: anywhere;
+}
+#editor .toast span {
+  padding: 0;
+  background: transparent;
+}
+#editor .toast button {
+  flex: none;
+  padding: 8px;
+  border: none;
 }

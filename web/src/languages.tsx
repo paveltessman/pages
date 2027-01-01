@@ -1,3 +1,4 @@
+import { useFeedback } from "./feedback";
 import { useEffect, useState } from "react";
 import { Languages } from "lucide-react";
 import { Library, useNavigation } from "./library";
@@ -8,21 +9,24 @@ export function LanguageManager({ site }: { site: Catalog }) {
   const [code, select] = useState(languages[0]?.code);
   const language = languages.find((l) => l.code === code);
   const [busy, setBusy] = useState(false);
-  const [pages, setPages] = useState<Catalog["pages"]>();
-  const [error, setError] = useState("");
+  const [pages, setPages] = useState<Catalog["pages"] | null>();
+  const { feedback, clear, setError, setNotice } = useFeedback();
 
   useNavigation(busy, setError);
   useEffect(() => {
     if (!language) return;
     let active = true;
     setPages(undefined);
-    setError("");
+    clear();
     api<Catalog["pages"]>("languages?language=" + language.code)
       .then((result) => {
         if (active) setPages(result);
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) {
+          setPages(null);
+          setError(e.message);
+        }
       });
     return () => {
       active = false;
@@ -31,10 +35,11 @@ export function LanguageManager({ site }: { site: Catalog }) {
   async function submit(form: HTMLFormElement) {
     if (!language) return;
     setBusy(true);
-    setError("");
+    clear();
     try {
       const enabled = new FormData(form).has("enabled");
       await api("languages/" + language.code, { enabled }, "PUT");
+      setNotice(language.name + " settings saved.");
       setLanguages(
         languages.map((l) => (l.code === code ? { ...l, enabled } : l)),
       );
@@ -46,6 +51,7 @@ export function LanguageManager({ site }: { site: Catalog }) {
   }
   return (
     <>
+      {feedback}
       <Library
         section="Languages"
         items={languages}
@@ -93,7 +99,7 @@ export function LanguageManager({ site }: { site: Catalog }) {
                 <strong>
                   Pages to translate {pages && "(" + pages.length + ")"}
                 </strong>
-                {!pages && !error && <p>Loading pages…</p>}
+                {pages === undefined && <p>Loading pages…</p>}
                 {pages?.map((p) => (
                   <a
                     key={p.slug}
@@ -106,7 +112,6 @@ export function LanguageManager({ site }: { site: Catalog }) {
                   <small>All pages are translated.</small>
                 )}
               </div>
-              {error && <p role="alert">{error}</p>}
               <div className="actions">
                 <button type="reset" disabled={busy}>
                   Reset

@@ -407,11 +407,45 @@ test("save while unpublished and restore the latest version", async ({ page }) =
   await expect(button("Save")).toBeEnabled();
   await page.reload();
   await page.locator("#source").fill("Updated story");
+  const pending = new Promise((resolve) =>
+    page.route("**/manage/api/pages/hidden-story/versions", resolve),
+  );
   await button("Save").click();
+  const request = await pending;
+  await expect(button("Save")).toBeDisabled();
+  await expect(page.locator(".canvas")).toHaveCSS("opacity", "1");
+  await expect(page.locator("#source")).toHaveCSS("opacity", "1");
+  await request.continue();
   await expect(page.getByRole("status")).toHaveText("Version 2 saved.");
   expect((await page.request.get("/public/hidden-story")).status()).toBe(404);
   await button("Republish page").click();
   await expect(button("Unpublish page")).toBeEnabled();
   await page.goto("/public/hidden-story");
   await expect(page.getByText("Updated story")).toBeVisible();
+});
+
+test("language save feedback floats without moving the form", async ({
+  page,
+}) => {
+  await page.goto("/manage?section=languages");
+  await expect(page.getByText("Pages to translate (")).toBeVisible();
+  const save = page.getByRole("button", { name: "Save changes" });
+  const before = await save.boundingBox();
+  await save.click();
+  await expect(page.getByRole("status")).toContainText("settings saved.");
+  const toast = page.locator(".toast");
+  await expect(toast).toHaveCSS("position", "fixed");
+  await expect(toast).toHaveCSS("right", "16px");
+  await expect(toast).toHaveCSS("bottom", "16px");
+  expect(await save.boundingBox()).toEqual(before);
+
+  await page.route("**/manage/api/languages/*", (route) =>
+    route.fulfill({ status: 422, json: { error: "Cannot save language" } }),
+  );
+  await save.click();
+  await expect(page.getByRole("alert")).toHaveText("Cannot save language");
+  await expect(page.getByRole("status")).toHaveCount(0);
+  expect(await save.boundingBox()).toEqual(before);
+  await page.getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(toast).toHaveCount(0);
 });

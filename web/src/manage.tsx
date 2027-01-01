@@ -1,3 +1,4 @@
+import { useFeedback } from "./feedback";
 import {
   Library,
   Topbar,
@@ -56,7 +57,7 @@ function TagManager({
 }) {
   const [tags, setTags] = useState(initial);
   const [editing, setEditing] = useState<TagDetail>();
-  const [error, setError] = useState("");
+  const { feedback, clear, setError, setNotice } = useFeedback();
   const [saving, setSaving] = useState(false);
   useNavigation(saving, setError);
 
@@ -72,15 +73,18 @@ function TagManager({
     void open(initial[0]);
   }, [initial]);
 
-  async function open(tag?: TagDetail) {
+  async function open(tag?: TagDetail, notice?: string) {
     const request = ++requestId.current;
     setEditing(tag);
-    setError("");
-    setOriginals({});
-    setDrafts({});
-    setLanguage("en");
+    clear();
+    if (!notice || !tag || tag.id !== editing?.id) {
+      setOriginals({});
+      setDrafts({});
+      setLanguage("en");
+    }
     setLoading(!!tag);
 
+    if (notice) setNotice(notice);
     if (!tag) return;
     try {
       const translated = await api<TagTexts>(
@@ -102,7 +106,7 @@ function TagManager({
 
   async function save(form: HTMLFormElement) {
     setSaving(true);
-    setError("");
+    clear();
     try {
       const fields = new FormData(form);
       const translations: TagTexts = {};
@@ -132,7 +136,7 @@ function TagManager({
           a.name.localeCompare(b.name),
         ),
       );
-      await open(saved);
+      await open(saved, editing ? "Tag saved." : "Tag created.");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -150,11 +154,11 @@ function TagManager({
     )
       return;
     setSaving(true);
-    setError("");
+    clear();
     try {
       await api("tags/" + tag.id, {}, "DELETE");
       setTags(tags.filter((t) => t.id !== tag.id));
-      await open(tags.find((t) => t.id !== tag.id));
+      await open(tags.find((t) => t.id !== tag.id), "Tag deleted.");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -164,6 +168,7 @@ function TagManager({
 
   return (
     <>
+      {feedback}
       <Library
         section="Tags"
         items={tags}
@@ -261,7 +266,6 @@ function TagManager({
             />
             Show in public navigation
           </label>
-          {error && <p role="alert">{error}</p>}
           <div className="actions">
             {editing && (
               <button
@@ -364,12 +368,11 @@ function Editor({
   );
 
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState(
+  const { feedback, clear, clearNotice, setError, setNotice } = useFeedback(
     new URLSearchParams(location.search).get("published") === "created"
       ? "Page published."
       : "",
   );
-  const [error, setError] = useState("");
   const [selectedRevision, setSelectedRevision] = useState(revision);
   const key = initial ? language : "";
   const draft = drafts[key];
@@ -389,8 +392,7 @@ function Editor({
   }, [dirty]);
 
   async function run(task: () => Promise<void>) {
-    setError("");
-    setNotice("");
+    clear();
     setBusy(true);
     try {
       await task();
@@ -401,7 +403,7 @@ function Editor({
     }
   }
   function edit(changes: Partial<Content & { title: string }>) {
-    setNotice("");
+    clearNotice();
     setDrafts({ ...drafts, [key]: { ...draft, ...changes, dirty: true } });
   }
   async function switchTo(lang: string) {
@@ -484,6 +486,7 @@ function Editor({
   }
   return (
     <>
+      {feedback}
       <Library
         section="Pages"
         items={catalog.pages}
@@ -505,8 +508,6 @@ function Editor({
         )}
       />
       <main>
-        {error && <p role="alert">{error}</p>}
-        {notice && <p role="status">{notice}</p>}
         <fieldset disabled={busy} className="canvas">
           <section className="writing">
             {initial ? (
