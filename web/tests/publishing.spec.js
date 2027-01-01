@@ -90,23 +90,29 @@ test("theme follows the system until changed and syncs across pages", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/manage");
   const source = page.locator("#editor #source");
-  await expect(source).toHaveCSS("background-color", "rgb(13, 17, 23)");
+  await expect(source).toHaveCSS("background-color", "rgb(21, 21, 21)");
+  const newPage = page.locator("#editor .new");
+  const publish = page.locator("#editor .primary");
+  await expect(newPage).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(publish).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await page.emulateMedia({ colorScheme: "light" });
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(newPage).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(publish).toHaveCSS("background-color", "rgb(0, 0, 0)");
   await expect(page.locator(".actions #theme + button")).toHaveText("Preview");
   await expect(page.locator("#theme span:visible")).toHaveCSS(
     "mask-image",
     /svg/,
   );
   await page.getByRole("button", { name: "Dark mode" }).click();
-  await expect(source).toHaveCSS("background-color", "rgb(13, 17, 23)");
+  await expect(source).toHaveCSS("background-color", "rgb(21, 21, 21)");
 
   const reader = await context.newPage();
   await reader.emulateMedia({ colorScheme: "light" });
   await reader.goto("/");
   await expect(reader.locator("body")).toHaveCSS(
     "background-color",
-    "rgb(13, 17, 23)",
+    "rgb(21, 21, 21)",
   );
   await reader.getByRole("button", { name: "Light mode" }).click();
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");

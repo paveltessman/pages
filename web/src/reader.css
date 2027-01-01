@@ -2,7 +2,7 @@
 body {
   margin: auto; max-width: 52rem; padding: 1.25rem clamp(1rem, 5vw, 3rem) 5rem;
   font: 1rem/1.65 var(--font-sans); overflow-wrap: anywhere;
-  color: light-dark(#202934, #e6edf3); background: light-dark(white, #0d1117);
+  color: light-dark(#202934, #e6edf3); background: var(--surface);
   --line: light-dark(#d5dce3, #363e49);
   --panel: light-dark(#f5f7fa, #171e27);
   --muted: light-dark(var(--color-muted), #a5b1bf);

@@ -5,10 +5,10 @@
 
 @theme static {
   --color-input: #d6dbdd;
-  --color-ring: #13745e;
+  --color-ring: var(--color-primary);
   --color-muted-foreground: #737e83;
-  --color-primary: #126953;
-  --color-primary-foreground: white;
+  --color-primary: light-dark(black, white);
+  --color-primary-foreground: light-dark(white, black);
   --color-destructive: #b32631;
   --color-muted: #536170;
   --font-sans: system-ui, sans-serif;
@@ -16,7 +16,7 @@
 
 :root {
   color-scheme: light dark;
-  --surface: light-dark(white, #0d1117);
+  --surface: light-dark(white, black);
 }
 :root:not([data-theme]) #theme,
 [data-theme="dark"] #theme span:first-child,
