@@ -22,11 +22,12 @@ func TestMarkdown(t *testing.T) {
 	source := "# Hello\n\n| A | B |\n|---|---|\n|1|2|\n\n<script>alert(1)</script>"
 	form := url.Values{"slug": {"notes"}, "source": {source}, "format": {"markdown"}}
 	request("/manage", form, 303)
+	a.publishPage("notes")
 	doc := request("/public/notes", nil, 200)
 	if !strings.Contains(doc, "<h1>Hello</h1>") || !strings.Contains(doc, "<table>") || strings.Contains(doc, "alert(1)") {
 		t.Fatal("unexpected Markdown output")
 	}
-	if !strings.Contains(request("/manage/notes", nil, 200), `value="markdown" selected`) {
+	if !strings.Contains(request("/manage/api/pages/notes", nil, 200), `"format":"markdown"`) {
 		t.Fatal("format lost")
 	}
 	form.Set("format", "unknown")
@@ -37,8 +38,8 @@ func TestMarkdown(t *testing.T) {
 	if request("/public/notes/document", nil, 200) != "<p>New</p>" {
 		t.Fatal("expected raw HTML")
 	}
-	history := request("/manage/notes?version=1", nil, 200)
-	if !strings.Contains(history, "Markdown source for version 1") || !strings.Contains(history, "# Hello") {
+	history := request("/manage/api/pages/notes?version=1", nil, 200)
+	if !strings.Contains(history, `"format":"markdown"`) || !strings.Contains(history, "# Hello") {
 		t.Fatal("lost original Markdown")
 	}
 }
@@ -58,6 +59,7 @@ func TestEmbeddedAssets(t *testing.T) {
 	}
 	a.checkStatus(a.request("GET", "/assets/manage.js", nil, ""), 404)
 	a.checkStatus(a.request("POST", "/manage", url.Values{"slug": {"notes"}, "format": {"markdown"}, "source": {"# Test"}}, ""), 303)
+	a.publishPage("notes")
 	doc := a.request("GET", "/public/notes", nil, "")
 	a.checkStatus(doc, 200)
 	csp := doc.Header().Get("Content-Security-Policy")
@@ -71,6 +73,7 @@ func TestEmbeddedAssets(t *testing.T) {
 
 func TestPublicSite(t *testing.T) {
 	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	a.api("PUT", "languages/ru", `{"enabled":true}`, 200, nil)
 	get := func(path string, code int) string {
 		t.Helper()
 		w := a.request("GET", path, nil, "")
@@ -78,7 +81,10 @@ func TestPublicSite(t *testing.T) {
 		return w.Body.String()
 	}
 	get("/", 200)
+	a.api("POST", "tags", `{"name":"A & B"}`, 201, nil)
+	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
 	a.api("POST", "pages", `{"slug":"hello","tags":["A & B","blog"],"format":"markdown","language":"en","source":"# Welcome"}`, 201, nil)
+	a.publishPage("hello")
 	a.api("POST", "pages/hello/versions", `{"format":"html","language":"ru","source":"<script>window.secret=42</script>"}`, 201, nil)
 	for _, path := range []string{"/", "/tags?tag=blog", "/tags?tag=A+%26+B"} {
 		if !strings.Contains(get(path, 200), `href="/public/hello"`) {
@@ -96,7 +102,7 @@ func TestPublicSite(t *testing.T) {
 		t.Fatal("wrong home")
 	}
 	doc := get("/public/hello", 200)
-	for _, want := range []string{"<h1>Welcome</h1>", `href="/public/hello?language=ru"`, "A &amp; B"} {
+	for _, want := range []string{"<h1>Welcome</h1>", `value="ru"`, "A &amp; B"} {
 		if !strings.Contains(doc, want) {
 			t.Fatalf("missing %s", want)
 		}
@@ -108,4 +114,29 @@ func TestPublicSite(t *testing.T) {
 	if !strings.Contains(get("/public/hello/document?language=ru", 200), "window.secret") {
 		t.Fatal("missing script")
 	}
+}
+
+func TestPageTitle(t *testing.T) {
+	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	a.api("PUT", "languages/ru", `{"enabled":true}`, 200, nil)
+	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
+	a.api("POST", "pages", `{"slug":"notes","title":"  Field & Forest  ","format":"markdown","source":"Hello","tags":["blog"]}`, 201, nil)
+	a.publishPage("notes")
+	a.api("POST", "pages/notes/versions", `{"language":"ru","title":"Лес","format":"html","source":"Здравствуйте"}`, 201, nil)
+	a.api("POST", "pages", `{"slug":"untitled","title":"  ","format":"html","source":"Hello"}`, 201, nil)
+	a.publishPage("untitled")
+	for path, want := range map[string]string{
+		"/public/notes":             "<title>Field &amp; Forest</title>",
+		"/public/notes?language=ru": "<title>Лес</title>",
+		"/public/untitled":          "<title>untitled</title>",
+		"/tags?tag=blog":            `href="/public/notes">Field &amp; Forest<`,
+		"/":                         `href="/public/notes">Field &amp; Forest<`,
+	} {
+		w := a.request("GET", path, nil, "")
+		a.checkStatus(w, 200)
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("%s missing %q", path, want)
+		}
+	}
+	a.checkStatus(a.request("GET", "/tags", nil, ""), 404)
 }

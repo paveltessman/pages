@@ -2,7 +2,6 @@
 !go.mod
 !go.sum
 !*.go
-!manage.html
 !db/
 !db/**
 !llm-cost-calculator.html

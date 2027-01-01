@@ -4,20 +4,22 @@
 
 package db
 
+type Language struct {
+	Code    string
+	Enabled bool
+}
+
 type Page struct {
 	ID              string
 	Slug            string
 	DefaultLanguage string
-}
-
-type PageTag struct {
-	PageID string
-	Tag    string
+	Unpublished     bool
 }
 
 type PageVersion struct {
 	PageID      string
 	Language    string
+	Title       string
 	Version     int64
 	Source      string
 	PublishedAt string
@@ -27,4 +29,23 @@ type PageVersion struct {
 type SiteSetting struct {
 	ID         int64
 	MainPageID string
+}
+
+type Tag struct {
+	ID          string
+	Name        string
+	Description string
+	Hidden      bool
+}
+
+type TagTranslation struct {
+	TagID       string
+	Language    string
+	Name        string
+	Description string
+}
+
+type TaggedPage struct {
+	PageID string
+	TagID  string
 }

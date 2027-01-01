@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 
+	"github.com/paveltessman/oneliners/internal/i18n"
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
 )
@@ -42,6 +43,13 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
+	}
+	// New translations start hidden. Never overwrite the administrator's choice.
+	for code := range i18n.Catalog {
+		if _, err = conn.ExecContext(ctx, "INSERT INTO languages(code) VALUES (?) ON CONFLICT(code) DO NOTHING", code); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
 	}
 	return conn, nil
 }

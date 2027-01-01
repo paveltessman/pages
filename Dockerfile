@@ -12,7 +12,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY db/ db/
 COPY internal/ internal/
-COPY *.go manage.html llm-cost-calculator.html ./
+COPY *.go llm-cost-calculator.html ./
 COPY --from=frontend /src/web/dist/ web/dist/
 ENV CGO_ENABLED=0
 RUN go test ./...

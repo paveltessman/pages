@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [react()],
   css: { postcss: { plugins: [tailwind()] } },
   build: {
+    // Preserve native light-dark() so runtime color-scheme changes take effect.
+    cssTarget: "chrome123",
     rolldownOptions: {
       input: {
         manage: "src/manage.tsx",

@@ -2,56 +2,68 @@ package main
 
 import "net/url"
 import "strconv"
+import "cmp"
 
 templ publicDocument(page reader, nonce string) {
 	<!DOCTYPE html>
-	<html lang="en">
+	<html lang={ page.Locale }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<script nonce={ nonce } src="/assets/reader.js"></script>
 			<title>{ page.Title }</title>
 			@templ.Raw("<style>" + sharedCSS + articleCSS + "</style>")
 		</head>
 		<body>
 			<header>
-				<nav aria-label="Sections">
-					<a href="/" class="brand">Home</a>
+				<nav aria-label={ page.Labels.Sections }>
+					<a href="/" class="brand">{ page.Labels.Home }</a>
 					for _, tag := range page.Tags {
-						<a href={ "/tags?tag=" + url.QueryEscape(tag) } aria-current={ strconv.FormatBool(tag == page.Tag) }>{ tag }</a>
+						if !tag.Hidden {
+							<a href={ "/tags?tag=" + url.QueryEscape(tag.Original) } aria-current={ strconv.FormatBool(tag.Original == page.Tag) }>{ tag.Name }</a>
+						}
 					}
 				</nav>
 				if len(page.Languages)>1 {
-					<nav aria-label="Language">
-						for _, lang := range page.Languages {
-							<a href={ "/public/" + page.Slug + "?language=" + url.QueryEscape(lang) } hreflang={ lang } aria-current={ strconv.FormatBool(lang == page.Language) }>{ lang }</a>
+					<form method="get" class="language-picker">
+						if page.Tag!="" {
+							<input type="hidden" name="tag" value={ page.Tag }/>
 						}
-					</nav>
+						<select name="language" id="reader-language" aria-label={ page.Labels.Language }>
+							for _, lang := range page.Languages {
+								<option value={ lang.Code } lang={ lang.Code } selected?={ lang.Code==page.Locale }>{ lang.Name }</option>
+							}
+						</select>
+						<noscript><button type="submit">{ page.Labels.Apply }</button></noscript>
+					</form>
 				}
 				<div id="tools" hidden>
-					<button class="font-sans" id="theme" type="button">Dark mode</button>
+					<button id="theme" type="button"><span>{ page.Labels.DarkMode }</span><span>{ page.Labels.LightMode }</span></button>
 					if page.Frame=="" {
-						<button class="font-sans" id="print" type="button">Print</button>
+						<button class="font-sans" id="print" type="button">{ page.Labels.Print }</button>
 					}
 				</div>
 			</header>
 			if page.Slug=="" {
 				<main class="index">
 					<h1>{ page.Title }</h1>
-					for _, slug:=range page.Pages {
-						<a href={ "/public/" + slug }>{ slug }<span aria-hidden="true">↗</span></a>
+					if page.Description != "" {
+						<p class="tag-description">{ page.Description }</p>
+					}
+					for _, entry:=range page.Pages {
+						<a href={ "/public/" + entry.Slug }>{ cmp.Or(entry.Title, entry.Slug) }<span aria-hidden="true">↗</span></a>
 					}
 					if len(page.Pages)==0 {
-						<p>No pages published yet.</p>
+						<p>{ page.Labels.Empty }</p>
 					}
 				</main>
 			} else if page.Frame!="" {
-				<iframe title={ page.Slug } sandbox="allow-scripts" referrerpolicy="no-referrer" src={ page.Frame }></iframe>
+				<iframe title={ page.Title } sandbox="allow-scripts" referrerpolicy="no-referrer" src={ page.Frame }></iframe>
 			} else {
 				<main lang={ page.Language }>
 					@templ.Raw(page.Article)
 				</main>
 			}
-			<script nonce={ nonce } src="/assets/reader.js" defer></script>
 		</body>
 	</html>
 }

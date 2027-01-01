@@ -2,7 +2,7 @@
 body {
   margin: auto; max-width: 52rem; padding: 1.25rem clamp(1rem, 5vw, 3rem) 5rem;
   font: 1rem/1.65 var(--font-sans); overflow-wrap: anywhere;
-  color: light-dark(#202934, #e6edf3); background: light-dark(white, #0d1117);
+  color: light-dark(#202934, #e6edf3); background: var(--surface);
   --line: light-dark(#d5dce3, #363e49);
   --panel: light-dark(#f5f7fa, #171e27);
   --muted: light-dark(var(--color-muted), #a5b1bf);
@@ -43,11 +43,13 @@ th,tr:nth-child(even) { background: var(--panel); }
   nav a { text-decoration: none; color: var(--muted); font-weight: 500; }
   nav a:hover { text-decoration: underline; }
   nav .brand, nav [aria-current=true] { color: inherit; font-weight: 750; }
-  nav [hreflang] { text-transform: uppercase; font-size: .85rem; }
+  .language-picker select { max-width: min(16rem, 76vw); font: inherit; color: inherit; background: var(--surface); padding: .4rem .65rem; border: 1px solid var(--line); border-radius: .5rem; }
   main { width: min(46rem, 90%); margin: clamp(2rem, 6vw, 5rem) auto; }
   main > h1 { font: 650 clamp(2rem,5vw,3rem)/1.15 Georgia,serif; border: 0; }
   .index a { display: flex; justify-content: space-between; padding: 1rem 0;
     border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; }
   .index a:hover { text-decoration: underline; }
-  iframe { flex: 1; width: 100%; border: 0; background: white; }
+  iframe { flex: 1; width: 100%; border: 0; background: var(--surface); }
 }
+.tag-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+#tools #theme { order: 1; }

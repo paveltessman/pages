@@ -1,15 +1,27 @@
-body:has(#editor .workspace) {
+#editor > p, #editor noscript p { display: block; margin: 2rem; }
+#editor noscript:has(p) + #loading { display: none; }
+body {
   margin: 0;
-  background: #fff;
+  background: var(--surface);
 }
 #editor {
-  --ink: #172826;
-  --accent: #096851;
-  --line: #dfe5e3;
-  --soft: #f5f8f7;
-  --quiet: #61736f;
+  --ink: light-dark(#202020, #ededed);
+  --accent: var(--color-primary);
+  --accent-fill: light-dark(#e8eaec, #323538);
+  --accent-text: light-dark(#383c40, #e0e2e4);
+  --accent-border: light-dark(#ced1d4, #515559);
+  --accent-hover: light-dark(#dcdfe2, #42464a);
+  --hover: light-dark(#f2f3f4, #252729);
+  accent-color: var(--accent);
+  --line: light-dark(#e3e3e3, #393939);
+  --soft: light-dark(#f7f7f7, #151515);
+  --quiet: light-dark(#696969, #aeaeae);
   color: var(--ink);
   font: 14px/1.5 var(--font-sans);
+}
+#editor ::selection {
+  background: var(--accent-hover);
+  color: var(--accent-text);
 }
 #editor * {
   box-sizing: border-box;
@@ -26,13 +38,13 @@ body:has(#editor .workspace) {
   color: inherit;
 }
 #editor input {
+  color: var(--ink);
   font: inherit;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
 }
 #editor button,
-#editor .button,
-#editor select {
+#editor .button {
   display: inline-flex;
   gap: 0.45rem;
   align-items: center;
@@ -40,35 +52,42 @@ body:has(#editor .workspace) {
   font: 550 13px/1.4 var(--font-sans);
   color: inherit;
   padding: 8px 12px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 7px;
   cursor: pointer;
 }
 #editor button:hover,
 #editor .button:hover {
-  background: #eef4f1;
+  background: var(--hover);
+}
+#editor button.primary:disabled {
+  opacity: 0.6;
 }
 #editor :disabled {
-  opacity: 0.6;
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
   cursor: default;
 }
 #editor :focus-visible {
-  outline: 2px solid #229b80;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+#editor .new,
 #editor .primary {
-  background: var(--accent);
-  color: white;
-  border-color: var(--accent);
+  background: light-dark(black, white);
+  color: var(--surface);
+  border-color: transparent;
 }
+#editor .new:hover,
 #editor .primary:hover {
-  background: #054b3b;
+  background: light-dark(#262626, #dedede);
 }
 #editor .workspace {
   display: grid;
   grid-template-columns: 238px 1fr;
   min-height: 100dvh;
+  grid-template-rows: 60px 1fr;
 }
 #editor .library {
   background: var(--soft);
@@ -77,30 +96,36 @@ body:has(#editor .workspace) {
   flex-direction: column;
   padding: 0 18px;
 }
-#editor .brand {
+#editor .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+  grid-column: 1 / -1;
   display: flex;
-  gap: 10px;
   align-items: center;
-  font-size: 21px;
-  font-weight: 740;
-  letter-spacing: -0.7px;
-  height: 70px;
+  gap: 16px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
 }
-#editor .brand svg {
-  width: 27px;
-  height: 27px;
-  color: var(--accent);
+#editor .topbar nav {
+  display: flex;
+  gap: 4px;
+  font-weight: 550;
+}
+#editor .library nav :where(button) {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  background: transparent;
+  border: none;
+  font: inherit;
 }
 #editor .new {
   justify-content: flex-start;
-  background: var(--ink);
-  color: white;
   border: 0;
   padding: 11px 14px;
   margin: 15px 0;
-}
-#editor .new:hover {
-  background: var(--accent);
 }
 #editor .search {
   display: flex;
@@ -122,7 +147,7 @@ body:has(#editor .workspace) {
 }
 #editor h2,
 #editor .site,
-#editor nav a,
+#editor nav :is(a, button),
 #editor .home {
   display: flex;
   align-items: center;
@@ -140,26 +165,26 @@ body:has(#editor .workspace) {
 #editor nav {
   flex: 1;
 }
-#editor nav a,
+#editor nav :is(a, button),
 #editor .site {
   padding: 9px;
   border-radius: 7px;
 }
-#editor nav a span {
+#editor nav :is(a, button) span {
   flex: 1;
   overflow-wrap: anywhere;
 }
-#editor nav a:hover,
+#editor nav :is(a, button):hover,
 #editor .site:hover {
-  background: #e9efed;
+  background: var(--hover);
 }
-#editor nav a[aria-current] {
-  color: var(--accent);
-  background: #dceee7;
+#editor nav :is(a, button)[aria-current] {
+  color: var(--accent-text);
+  background: var(--accent-fill);
   font-weight: 600;
 }
 #editor .site {
-  margin: 26px 0 18px;
+
   color: var(--quiet);
 }
 #editor .site svg:last-child {
@@ -167,7 +192,6 @@ body:has(#editor .workspace) {
 }
 #editor .row,
 #editor .actions,
-#editor .crumb,
 #editor .slug,
 #editor form {
   display: flex;
@@ -178,31 +202,25 @@ body:has(#editor .workspace) {
   justify-content: space-between;
   flex-wrap: wrap;
 }
-#editor .toolbar {
-  min-height: 70px;
-  border-bottom: 1px solid var(--line);
-  padding: 14px 3vw;
-}
-#editor .crumb,
 #editor small,
 #editor .footer,
 #editor nav p {
   color: var(--quiet);
 }
-#editor .crumb strong {
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
 #editor .canvas {
+  background: var(--surface);
   margin: 0;
   padding: 0;
   border: none;
   display: grid;
   grid-template-columns: 1fr 264px;
-  min-height: calc(100dvh - 70px);
+  min-height: calc(100dvh - 60px);
 }
+#editor .settings,
 #editor .writing {
   padding: 34px 3vw;
+}
+#editor .writing {
   display: flex;
   flex-direction: column;
 }
@@ -225,20 +243,31 @@ body:has(#editor .workspace) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
+}
+#editor .home {
+  display: flex;
+  margin-bottom: 12px;
 }
 #editor .slug {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding-left: 12px;
   margin: 7px 0;
-  gap: 0;
+  gap: 2px;
   font: 14px monospace;
   color: var(--quiet);
 }
+#editor .slug span {
+  flex: none;
+}
 #editor .slug input {
+  flex: 1;
   border: none;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
   padding-left: 0;
   color: var(--ink);
 }
@@ -246,6 +275,9 @@ body:has(#editor .workspace) {
   font-size: 12px;
   display: block;
   font-weight: 400;
+}
+#editor #title {
+  margin: 7px 0 25px;
 }
 #editor .paper {
   display: flex;
@@ -255,9 +287,9 @@ body:has(#editor .workspace) {
   overflow: hidden;
   flex: 1;
   min-height: 390px;
-  box-shadow: 0 2px 6px #14272006;
+  box-shadow: 0 2px 6px #00000006;
 }
-#editor small + .paper {
+#editor small + label[for="title"] {
   margin-top: 25px;
 }
 #editor .paper .row {
@@ -265,10 +297,11 @@ body:has(#editor .workspace) {
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
 }
-#editor .paper select {
+#editor .paper [data-slot="select-trigger"] {
   padding: 5px 8px;
 }
 #editor textarea {
+  background: var(--surface);
   display: block;
   resize: vertical;
   width: 100%;
@@ -281,14 +314,17 @@ body:has(#editor .workspace) {
   border: none;
   flex: 1;
 }
-#editor textarea:focus-visible {
-  outline-offset: -2px;
+#editor .paper textarea:focus-visible {
+  outline-offset: -1px;
+}
+#editor .footer .primary {
+  margin-left: auto;
 }
 #editor .paper .footer {
   font-size: 12px;
   border: none;
   border-top: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
 }
 #editor .details {
   border-left: 1px solid var(--line);
@@ -324,9 +360,9 @@ body:has(#editor .workspace) {
   overflow-wrap: anywhere;
 }
 #editor .chips button[aria-pressed="true"] {
-  background: #dceee7;
-  border-color: #a6d4c2;
-  color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
 }
 #editor .chips svg {
   width: 13px;
@@ -346,15 +382,16 @@ body:has(#editor .workspace) {
 #editor [role="alert"] {
   padding: 10px 3vw;
   margin: 0;
-  color: var(--accent);
-  background: #ebf9f1;
+  color: var(--accent-text);
+  background: var(--hover);
 }
 #editor [role="alert"],
 #editor .over {
-  color: #9d2828;
-  background: #fff0eb;
+  color: light-dark(#9d2828, #ffb4ad);
+  background: light-dark(#fff0eb, #482626);
 }
 #editor dialog {
+  background: var(--surface);
   width: min(920px, 94vw);
   border: none;
   padding: 20px;
@@ -362,10 +399,9 @@ body:has(#editor .workspace) {
   color: inherit;
 }
 #editor dialog::backdrop {
-  background: #10251f70;
+  background: #00000070;
 }
-#editor dialog textarea,
-#editor iframe {
+#editor dialog textarea {
   width: 100%;
   margin: 15px 0;
   height: 65vh;
@@ -399,12 +435,28 @@ body:has(#editor .workspace) {
     gap: 8px;
     padding: 10px 16px;
   }
-  #editor .brand {
-    height: auto;
+  #editor .topbar {
+    padding: 8px;
+    gap: 4px;
   }
-  #editor .new,
-  #editor .site {
+  #editor .topbar nav svg,
+  #editor .site span,
+  #editor .site svg:last-child {
+    display: none;
+  }
+  #editor .topbar nav {
+    gap: 0;
+  }
+  #editor .topbar nav a {
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+  #editor .library .search:first-child {
+    grid-area: 1 / 1;
+  }
+  #editor .new {
     margin: 0;
+    grid-area: 1 / 2;
   }
   #editor .library h2 {
     display: none;
@@ -414,19 +466,20 @@ body:has(#editor .workspace) {
     overflow: auto;
     grid-column: 1/-1;
   }
-  #editor nav a {
+  #editor nav :is(a, button) {
     min-width: max-content;
   }
   #editor nav p {
     margin: 0;
   }
-  #editor .toolbar,
+  #editor .settings,
   #editor .writing {
     padding: 16px;
   }
   #editor .actions {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
   #editor .details {
     padding: 0 16px;
@@ -435,39 +488,127 @@ body:has(#editor .workspace) {
 @media (min-width: 1001px) {
   #editor .library {
     position: sticky;
-    top: 0;
-    height: 100dvh;
+    top: 60px;
+    height: calc(100dvh - 60px);
   }
   #editor .library nav {
     overflow: auto;
   }
   #editor .details {
     align-self: start;
-    max-height: calc(100dvh - 70px);
+    max-height: calc(100dvh - 60px);
     overflow: auto;
   }
   #editor .canvas {
     min-height: 0;
   }
   #editor .writing {
-    min-height: calc(100dvh - 70px);
-  }
-  #editor [role="status"] + .canvas .writing {
-    min-height: calc(100dvh - 111px);
+    min-height: calc(100dvh - 60px);
   }
 }
-@media (max-width: 720px) {
-  #editor .site {
-    grid-column: 2;
-    grid-row: 2;
-    justify-content: center;
-    padding: 0;
-    font-size: 12px;
-  }
-  #editor .site svg:last-child {
-    display: none;
-  }
-  #editor nav {
-    grid-row: 3;
+#editor .settings .heading,
+#editor .settings form {
+  max-width: calc(740px - 6vw);
+}
+#editor .settings form {
+  display: grid;
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+}
+#editor .settings label:not(.tag-option) {
+  display: grid;
+  gap: 7px;
+}
+#editor .settings [data-slot="select-trigger"] {
+  width: 100%;
+}
+#editor .settings form a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#editor .settings textarea {
+  min-height: 8rem;
+  height: 8rem;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+#editor .settings .delete-tag {
+  margin-right: auto;
+}
+#editor .details .delete-page,
+#editor .settings .delete-tag {
+  color: light-dark(#ae2020, #ff9494);
+}
+#editor .settings form .actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#editor .tag-options {
+  max-height: 12rem;
+  overflow: auto;
+  margin: 8px 0;
+}
+#editor .tag-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  font-weight: 450;
+}
+#editor .tag-option input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+@media (min-width: 721px) {
+  #editor .library .search:first-child {
+    margin-top: 15px;
   }
 }
+
+#editor .untranslated-pages {
+  display: grid;
+  gap: .5rem;
+  max-height: 28vh;
+  overflow: auto;
+}
+#editor .details [data-slot="select-trigger"] { width: 100%; }
+
+#editor .slug:focus-within,
+#editor :is(input, [data-slot="select-trigger"], textarea):focus-visible:where(:not(.slug input)) {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+  box-shadow: none;
+}
+#editor .toast {
+  position: fixed;
+  z-index: 4;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  max-width: min(26rem, 100vw - 2rem);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 20px #0002;
+  overflow-wrap: anywhere;
+}
+#editor .toast span {
+  padding: 0;
+  background: transparent;
+}
+#editor .toast button {
+  flex: none;
+  padding: 8px;
+  border: none;
+}
+
+#editor button[data-slot="select-trigger"] { justify-content: space-between; }

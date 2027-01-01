@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,10 +62,7 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.sqlite")
 	a := newTestApp(t, path)
 	request, checkStatus := a.request, a.checkStatus
-	sample, err := os.ReadFile("llm-cost-calculator.html")
-	if err != nil {
-		t.Fatal(err)
-	}
+	sample := []byte("<p>helow</p>")
 
 	const slug = "llm-cost-calculator"
 	const publicURL = "/public/" + slug + "/document"
@@ -77,6 +73,8 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	form := url.Values{"slug": {slug}, "source": {string(sample)}}
 	checkStatus(request("POST", "/manage", form, ""), http.StatusSeeOther)
 	checkStatus(request("POST", "/manage", form, ""), http.StatusConflict)
+	checkStatus(request("GET", publicURL, nil, ""), http.StatusNotFound)
+	a.publishPage(slug)
 
 	live := request("GET", publicURL, nil, "")
 	checkStatus(live, http.StatusOK)
@@ -102,14 +100,9 @@ func TestPublishingAndVersionHistory(t *testing.T) {
 	}
 	current := request("GET", editorURL, nil, "")
 	checkStatus(current, http.StatusOK)
-	if strings.Contains(current.Body.String(), replacement) || !strings.Contains(current.Body.String(), "&lt;/textarea&gt;&lt;script&gt;") {
-		t.Fatal("the management page did not escape the submitted HTML")
+	if strings.Contains(current.Body.String(), "textarea") || !strings.Contains(current.Body.String(), `id="editor"`) {
+		t.Fatal("expected only the React editor shell")
 	}
-	history := request("GET", editorURL+"?version=1", nil, "")
-	checkStatus(history, http.StatusOK)
-	if !strings.Contains(history.Body.String(), "HTML source for version 1") ||
-		!strings.Contains(history.Body.String(), "LLM cost calculator") {
-		t.Fatal("version history did not display the original source")
-	}
+	checkStatus(request("GET", editorURL+"?version=1", nil, ""), http.StatusOK)
 	checkStatus(request("GET", editorURL+"?version=3", nil, ""), http.StatusNotFound)
 }

@@ -2,25 +2,88 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"database/sql"
+
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/paveltessman/oneliners/db"
+	"github.com/paveltessman/oneliners/internal/i18n"
 	"github.com/paveltessman/oneliners/internal/markdown"
 )
 
 type reader struct {
+	Labels                                     i18n.Labels
+	Description                                string
 	Title, Slug, Language, Tag, Article, Frame string
-	Tags, Languages, Pages                     []string
+	Pages                                      []db.PublicPagesRow
+	Tags                                       []db.LocalTagsRow
+	Languages                                  []locale
+	Locale                                     string
 }
 
-func (a app) home(w http.ResponseWriter, r *http.Request) {
+func (a app) localized(next func(http.ResponseWriter, *http.Request, reader)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		languages, err := a.db.SiteLanguages(ctx)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		var p reader
+		explicit := r.URL.Query().Get("language")
+		code := explicit
+		if cookie, err := r.Cookie("pages.language"); code == "" && err == nil {
+			code = cookie.Value
+		}
+		var selected db.Language
+		for _, l := range languages {
+			if !l.Enabled {
+				continue
+			}
+			p.Languages = append(p.Languages, asLocale(l))
+			if selected.Code == "" || strings.EqualFold(code, l.Code) {
+				selected = l
+			}
+		}
+		if explicit != "" && !strings.EqualFold(explicit, selected.Code) {
+			http.NotFound(w, r)
+			return
+		}
+		p.Locale = selected.Code
+		p.Labels = i18n.Catalog[p.Locale]
+		if explicit != "" && r.Pattern != "GET /public/{slug}/document" {
+			http.SetCookie(w, &http.Cookie{Name: "pages.language", Value: p.Locale, Path: "/", MaxAge: 31536000, SameSite: http.SameSiteLaxMode})
+		}
+		p.Tags, err = a.db.LocalTags(ctx, selected.Code)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		next(w, r, p)
+	}
+}
+
+func (a app) publicVersion(r *http.Request, p reader) (db.LatestVersionRow, error) {
+	slug := r.PathValue("slug")
+	code, err := a.db.ReaderLanguage(r.Context(), db.ReaderLanguageParams{Slug: slug, Language: p.Locale})
+	if err != nil {
+		return db.LatestVersionRow{}, err
+	}
+	return a.db.LatestVersion(r.Context(), db.LatestVersionParams{Slug: slug, Language: code})
+}
+
+func (a app) home(w http.ResponseWriter, r *http.Request, page reader) {
 	w.Header().Set("Cache-Control", "no-store")
 	slug, err := a.db.MainPage(r.Context())
+	if err == nil {
+		_, err = a.db.ReaderLanguage(r.Context(), db.ReaderLanguageParams{Slug: slug, Language: page.Locale})
+	}
 	if err == nil {
 		http.Redirect(w, r, "/public/"+slug, http.StatusFound)
 		return
@@ -29,42 +92,48 @@ func (a app) home(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	slugs, err := a.db.ListPages(r.Context())
+	entries, err := a.db.PublicPages(r.Context(), db.PublicPagesParams{Language: page.Locale})
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	a.renderPublic(w, r, reader{Title: "Pages", Pages: slugs})
+	page.Title, page.Pages = page.Labels.Pages, entries
+	a.renderPublic(w, r, page)
 }
 
-func (a app) tag(w http.ResponseWriter, r *http.Request) {
+func (a app) tag(w http.ResponseWriter, r *http.Request, page reader) {
 	tag := r.URL.Query().Get("tag")
-	slugs, err := a.db.ListTaggedPages(r.Context(), tag)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if len(slugs) == 0 {
+	if tag == "" {
 		http.NotFound(w, r)
 		return
 	}
-	a.renderPublic(w, r, reader{Title: tag, Tag: tag, Pages: slugs})
+	for _, t := range page.Tags {
+		if t.Original == tag {
+			page.Tag, page.Title, page.Description = tag, t.Name, t.Description
+			break
+		}
+	}
+	if page.Tag == "" {
+		http.NotFound(w, r)
+		return
+	}
+	entries, err := a.db.PublicPages(r.Context(), db.PublicPagesParams{Language: page.Locale, Tag: tag})
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	page.Pages = entries
+	a.renderPublic(w, r, page)
 }
 
-func (a app) publicPage(w http.ResponseWriter, r *http.Request) {
+func (a app) publicPage(w http.ResponseWriter, r *http.Request, page reader) {
 	slug := r.PathValue("slug")
-	ctx := r.Context()
-	v, err := a.db.LatestVersion(ctx, db.LatestVersionParams{Slug: slug, Language: r.URL.Query().Get("language")})
+	v, err := a.publicVersion(r, page)
 	if err != nil {
 		pageError(w, r, err)
 		return
 	}
-	page := reader{Title: slug, Slug: slug, Language: v.Language}
-	page.Languages, err = a.db.ListLanguages(ctx, slug)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
+	page.Title, page.Slug, page.Language = cmp.Or(v.Title, slug), slug, v.Language
 	if v.Format == "markdown" {
 		page.Article, err = markdown.Render(v.Source)
 		if err != nil {
@@ -77,9 +146,8 @@ func (a app) publicPage(w http.ResponseWriter, r *http.Request) {
 	a.renderPublic(w, r, page)
 }
 
-func (a app) document(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	v, err := a.db.LatestVersion(r.Context(), db.LatestVersionParams{Slug: r.PathValue("slug"), Language: q.Get("language")})
+func (a app) document(w http.ResponseWriter, r *http.Request, page reader) {
+	v, err := a.publicVersion(r, page)
 	if err != nil {
 		pageError(w, r, err)
 		return
@@ -101,12 +169,6 @@ func publicHeaders(w http.ResponseWriter) {
 }
 
 func (a app) renderPublic(w http.ResponseWriter, r *http.Request, page reader) {
-	var err error
-	page.Tags, err = a.db.ListTags(r.Context())
-	if err != nil {
-		internalError(w, err)
-		return
-	}
 	nonce := rand.Text()
 	var body bytes.Buffer
 	if err := publicDocument(page, nonce).Render(r.Context(), &body); err != nil {
@@ -114,6 +176,6 @@ func (a app) renderPublic(w http.ResponseWriter, r *http.Request, page reader) {
 		return
 	}
 	publicHeaders(w)
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; img-src https: data:; base-uri 'none'; form-action 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; img-src https: data:; base-uri 'none'; form-action 'self'")
 	_, _ = body.WriteTo(w)
 }

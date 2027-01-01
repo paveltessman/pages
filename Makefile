@@ -2,7 +2,7 @@
 
 TEMPL ?= go run github.com/a-h/templ/cmd/templ@v0.3.1020
 
-.PHONY: help run build generate frontend test check-no-lint lint check
+.PHONY: help run dev-build build generate frontend test check-no-lint lint check
 
 help: ## List available targets
 	@awk -F ':.*## ' '/^[a-zA-Z_-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -14,8 +14,13 @@ frontend: web/node_modules/.package-lock.json ## Type-check and build embedded a
 	npm --prefix web run typecheck
 	npm --prefix web run build
 
-run: frontend ## Start Pages locally
-	go run . $(ARGS)
+run: ## Start Pages locally and restart on source changes
+	go run github.com/air-verse/air@v1.63.1 -c .air.toml -- $(ARGS)
+
+dev-build:
+	$(TEMPL) generate
+	$(MAKE) frontend
+	go build -o .air/pages .
 
 build: frontend ## Build a standalone binary
 	go build .
