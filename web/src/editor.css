@@ -8,7 +8,7 @@ body {
   --ink: light-dark(#202020, #ededed);
   --accent: var(--color-primary);
   --line: light-dark(#e3e3e3, #393939);
-  --soft: light-dark(#f7f7f7, #080808);
+  --soft: light-dark(#f7f7f7, #151515);
   --quiet: light-dark(#696969, #aeaeae);
   color: var(--ink);
   font: 14px/1.5 var(--font-sans);
