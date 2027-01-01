@@ -168,17 +168,54 @@ function Editor({
   const dirty = Object.values(drafts).some((d) => d.dirty) || tagsChanged;
   const path = "/public/" + slug + "?language=" + encodeURIComponent(language);
 
-  const redirecting = useRef(false);
+  const [opening, setOpening] = useState(false);
   useEffect(() => {
     if (!dirty) return;
-    function warn(e: BeforeUnloadEvent) {
-      if (redirecting.current) return;
-      e.preventDefault();
-      e.returnValue = true;
-    }
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
+  async function openPage(url: URL, mode: "push" | "replace" | "back") {
+    if (busy && mode !== "replace") {
+      if (mode === "back") restoreEntry();
+      return;
+    }
+    const id = ++navigationId;
+    if (mode !== "replace" && dirty && !confirm("Discard unpublished changes?")) {
+      if (mode === "back") restoreEntry();
+      setOpening(false);
+      return;
+    }
+    setOpening(true);
+    try {
+      const data = await loadEditor(url);
+      if (id !== navigationId) return;
+      if (mode === "push") history.pushState(entry + 1, "", url);
+      if (mode === "replace") history.replaceState(entry, "", url);
+      showEditor(data);
+      window.scrollTo(0, 0);
+    } catch (error) {
+      if (id !== navigationId) return;
+      if (mode === "back") restoreEntry();
+      setOpening(false);
+      if (mode === "replace") {
+        // Creation succeeded. Retry the destination without submitting twice.
+        window.removeEventListener("beforeunload", warn);
+        location.replace(url);
+        return;
+      }
+      setError(error instanceof Error ? error.message : "Could not load page.");
+    }
+  }
+
+  useEffect(() => {
+    function traverse() {
+      if (history.state === entry && location.href === currentURL && !opening) return;
+      void openPage(new URL(location.href), "back");
+    }
+    window.addEventListener("popstate", traverse);
+    return () => window.removeEventListener("popstate", traverse);
+  });
 
   async function run(task: () => Promise<void>) {
     setError("");
@@ -215,10 +252,11 @@ function Editor({
     setCode("");
     setAdding(false);
     window.history.replaceState(
-      null,
+      entry,
       "",
       "/manage/" + slug + (languages.includes(lang) ? "?language=" + lang : ""),
     );
+    currentURL = location.href;
   }
   async function publish() {
     const next = [...new Set([...tags, tag.trim()].filter(Boolean))];
@@ -231,8 +269,9 @@ function Editor({
     };
     await api(initial ? "pages/" + slug + "/versions" : "pages", payload);
     if (!initial) {
-      redirecting.current = true;
-      window.location.replace("/manage/" + slug + "?published=created");
+      const url = new URL("/manage/" + slug.trim(), location.href);
+      url.searchParams.set("published", "created");
+      await openPage(url, "replace");
       return;
     }
     setNotice("Published. Updating version history…");
@@ -243,10 +282,11 @@ function Editor({
     setTag("");
     catalogTags.current = page.tags;
     window.history.replaceState(
-      null,
+      entry,
       "",
       "/manage/" + slug + "?language=" + language,
     );
+    currentURL = location.href;
     setNotice("Version " + page.version + " published.");
     setCatalog(await api<Catalog>("pages"));
   }
@@ -265,7 +305,20 @@ function Editor({
   }
 
   return (
-    <div className="workspace">
+    <div
+      className="workspace"
+      inert={opening}
+      aria-busy={opening}
+      onClick={(event) => {
+        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = (event.target as Element).closest<HTMLAnchorElement>(
+          ".library a[href]:not([target])",
+        );
+        if (!link) return;
+        event.preventDefault();
+        void openPage(new URL(link.href), "push");
+      }}
+    >
       <Library catalog={catalog} current={initial?.slug ?? ""} />
       <main>
         <div className="toolbar row">
@@ -551,25 +604,47 @@ function Editor({
   );
 }
 
-async function mount(root: HTMLElement) {
-  const slug = root.dataset.slug!;
-  const params = new URLSearchParams(location.search);
-  const language = params.get("language") ?? "";
-  const version = Number(params.get("version"));
+function warn(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+async function loadEditor(url: URL) {
+  const slug = url.pathname.split("/")[2] ?? "";
+  const language = url.searchParams.get("language") ?? "";
+  const version = Number(url.searchParams.get("version"));
   const [site, initial, revision] = await Promise.all([
     api<Catalog>("pages"),
     slug ? readPage(slug, language) : undefined,
     slug && version ? readPage(slug, language, version) : undefined,
   ]);
-  createRoot(root).render(
-    <Editor site={site} initial={initial} revision={revision} limit={Number(root.dataset.limit)} />,
+  return { site, initial, revision };
+}
+
+const root = document.getElementById("editor")!;
+const app = createRoot(root);
+let currentURL = location.href;
+let navigationId = 0;
+let entry = history.state ?? 0;
+history.replaceState(entry, "");
+
+// Undo a cancelled or failed Back/Forward without dropping forward entries.
+function restoreEntry() {
+  const offset = entry - history.state;
+  if (offset) history.go(offset);
+}
+
+function showEditor(data: Awaited<ReturnType<typeof loadEditor>>) {
+  currentURL = location.href;
+  entry = history.state;
+  root.dataset.slug = data.initial?.slug ?? "";
+  document.title = (data.initial?.slug ?? "New page") + " · Pages";
+  app.render(
+    <Editor key={navigationId} {...data} limit={Number(root.dataset.limit)} />,
   );
 }
 
-const root = document.getElementById("editor");
-if (root) {
-  mount(root).catch((error) => {
-    console.error(error);
-    root.innerHTML = '<p role="alert">Could not load the editor. <a href="">Retry</a></p>';
-  });
-}
+loadEditor(new URL(currentURL)).then(showEditor).catch((error) => {
+  console.error(error);
+  root.innerHTML = '<p role="alert">Could not load the editor. <a href="">Retry</a></p>';
+});

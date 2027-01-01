@@ -90,7 +90,7 @@ test("theme follows the system until changed and syncs across pages", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/manage");
   const source = page.locator("#editor #source");
-  await expect(source).toHaveCSS("background-color", "rgb(21, 21, 21)");
+  await expect(source).toHaveCSS("background-color", "rgb(0, 0, 0)");
   const newPage = page.locator("#editor .new");
   const publish = page.locator("#editor .primary");
   await expect(newPage).toHaveCSS("background-color", "rgb(255, 255, 255)");
@@ -105,14 +105,14 @@ test("theme follows the system until changed and syncs across pages", async ({
     /svg/,
   );
   await page.getByRole("button", { name: "Dark mode" }).click();
-  await expect(source).toHaveCSS("background-color", "rgb(21, 21, 21)");
+  await expect(source).toHaveCSS("background-color", "rgb(0, 0, 0)");
 
   const reader = await context.newPage();
   await reader.emulateMedia({ colorScheme: "light" });
   await reader.goto("/");
   await expect(reader.locator("body")).toHaveCSS(
     "background-color",
-    "rgb(21, 21, 21)",
+    "rgb(0, 0, 0)",
   );
   await reader.getByRole("button", { name: "Light mode" }).click();
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
@@ -129,4 +129,54 @@ test("show only the editor shell during startup and offer retry on failure", asy
   await expect(page.getByRole("status")).toBeVisible();
   await route.abort();
   await expect(page.getByRole("alert")).toBeVisible();
+});
+
+test("keep the editor visible until the next page is ready", async ({ page }) => {
+  await page.goto("/manage");
+  await page.locator("#slug").fill("steady");
+  await page.locator("#source").fill("Still here");
+  await page.evaluate(() => { window.originalDocument = document; });
+
+  async function pauseCatalog() {
+    let capture;
+    const pending = new Promise((resolve) => { capture = resolve; });
+    await page.route("**/manage/api/pages", (route) => {
+      if (route.request().method() === "GET") capture(route);
+      else return route.continue();
+    });
+    return { pending };
+  }
+
+  const { pending } = await pauseCatalog();
+  await page.getByRole("button", { name: "Publish page" }).click();
+  const publish = await pending;
+  await expect(page.locator("#source")).toHaveValue("Still here");
+  await expect(page.locator("#loading")).toHaveCount(0);
+  await publish.continue();
+  await expect(page.locator("h1")).toHaveText("steady");
+  await page.unroute("**/manage/api/pages");
+
+  const next = await pauseCatalog();
+  await page.getByText("New page", { exact: true }).click();
+  const route = await next.pending;
+  await expect(page.locator("h1")).toHaveText("steady");
+  await expect(page.locator("#source")).toHaveValue("Still here");
+  await route.continue();
+  await page.unroute("**/manage/api/pages");
+  await expect(page.locator("h1")).toHaveText("New page");
+  await page.goBack();
+  await expect(page.locator("h1")).toHaveText("steady");
+  await page.goForward();
+  await expect(page.locator("h1")).toHaveText("New page");
+  await page.getByRole("link", { name: "steady" }).click();
+  await expect(page.locator("#source")).toHaveValue("Still here");
+  assert(await page.evaluate(() => document === window.originalDocument));
+  await page.locator("#source").fill("Unsaved");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.locator(".new").click();
+  await expect(page.locator("#source")).toHaveValue("Unsaved");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.goBack();
+  await expect(page).toHaveURL(/manage\/steady$/);
+  await expect(page.locator("#source")).toHaveValue("Unsaved");
 });
