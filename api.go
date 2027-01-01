@@ -17,6 +17,10 @@ import (
 )
 
 func (a app) registerAPI(mux *http.ServeMux) {
+	mux.HandleFunc("GET /manage/api/languages", a.languages)
+	mux.HandleFunc("PUT /manage/api/languages/{code}", a.updateLanguage)
+	mux.HandleFunc("GET /manage/api/tags/{id}/translations", a.translateTag)
+	mux.HandleFunc("PUT /manage/api/tags/{id}/translations", a.translateTag)
 	mux.HandleFunc("GET /manage/api/tags", a.listTags)
 	mux.HandleFunc("POST /manage/api/tags", a.writeTag)
 	mux.HandleFunc("PUT /manage/api/tags/{id}", a.writeTag)
@@ -271,9 +275,10 @@ func (a app) listTags(w http.ResponseWriter, r *http.Request) {
 
 func (a app) writeTag(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-		Hidden      bool   `json:"hidden"`
+		Translations map[string]tagText `json:"translations"`
+		Name         string             `json:"name"`
+		Description  string             `json:"description"`
+		Hidden       bool               `json:"hidden"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -284,16 +289,22 @@ func (a app) writeTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var tag db.Tag
-	var err error
+	tx, err := a.conn.BeginTx(r.Context(), nil)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := a.db.WithTx(tx)
 	status := 201
 	if r.Method == http.MethodPost {
-		tag, err = a.db.CreateTag(r.Context(), db.CreateTagParams{Name: name, Description: body.Description, Hidden: body.Hidden})
+		tag, err = q.CreateTag(r.Context(), db.CreateTagParams{Name: name, Description: body.Description, Hidden: body.Hidden})
 	} else {
 		status = 200
 		id := r.PathValue("id")
-		tag, err = a.db.UpdateTag(r.Context(), db.UpdateTagParams{ID: id, Name: name, Description: body.Description, Hidden: body.Hidden})
+		tag, err = q.UpdateTag(r.Context(), db.UpdateTagParams{ID: id, Name: name, Description: body.Description, Hidden: body.Hidden})
 		if errors.Is(err, sql.ErrNoRows) {
-			if _, lookupErr := a.db.TagByID(r.Context(), id); errors.Is(lookupErr, sql.ErrNoRows) {
+			if _, lookupErr := q.TagByID(r.Context(), id); errors.Is(lookupErr, sql.ErrNoRows) {
 				problem(w, 404, "Tag not found.")
 				return
 			} else if lookupErr != nil {
@@ -307,6 +318,15 @@ func (a app) writeTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		apiError(w, err)
+		return
+	}
+	for code, text := range body.Translations {
+		if !saveTranslation(w, r, q, tag.ID, code, text) {
+			return
+		}
+	}
+	if err = tx.Commit(); err != nil {
 		apiError(w, err)
 		return
 	}

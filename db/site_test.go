@@ -53,7 +53,7 @@ func TestUpgradeSite(t *testing.T) {
 		}
 	}
 	q := New(conn)
-	if _, err := q.PublishVersion(ctx, PublishVersionParams{Slug: "post", Language: "ru", Source: "Привет", Format: "html"}); err != nil {
+	if _, err := conn.Exec(`INSERT INTO page_versions(page_id,language,version,source) VALUES ("original","ru",1,"Привет")`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := provider.Down(ctx); err == nil {
@@ -80,5 +80,32 @@ func TestUpgradeSite(t *testing.T) {
 	v, err := q.LatestVersion(ctx, LatestVersionParams{Slug: "post"})
 	if err != nil || v.Title != "" || v.Version != 2 || v.Source != "# Next" {
 		t.Fatalf("default: %+v %v", v, err)
+	}
+}
+
+func TestLanguageVisibilitySurvivesRestart(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "site.sqlite")
+	conn, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := New(conn)
+	for _, change := range []UpdateLanguageParams{{Code: "ru", Enabled: true}, {Code: "en", Enabled: false}} {
+		if n, err := q.UpdateLanguage(ctx, change); err != nil || n != 1 {
+			t.Fatalf("update %s: %d, %v", change.Code, n, err)
+		}
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	conn, err = Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	langs, err := New(conn).SiteLanguages(ctx)
+	if err != nil || len(langs) < 2 || langs[0].Code != "ru" || !langs[0].Enabled || langs[1].Enabled {
+		t.Fatalf("after restart: %+v, %v", langs, err)
 	}
 }

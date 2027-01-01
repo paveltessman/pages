@@ -560,3 +560,13 @@ body {
     margin-top: 15px;
   }
 }
+
+#editor .untranslated-pages {
+  display: grid;
+  gap: .5rem;
+  max-height: 28vh;
+  overflow: auto;
+}
+#editor .tag-manager dialog { max-height: 92dvh; overflow: auto; }
+#editor .tag-manager section .actions { flex-wrap: wrap; }
+#editor .details select { width: 100%; }

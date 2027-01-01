@@ -14,6 +14,10 @@ API responses use JSON with `Cache-Control: no-store`.
 | POST `/tags` | Send `{"name":"blog","description":"Updates","hidden":false}`. Returns 201 with the created tag. |
 | PUT `/tags/{id}` | Replace name, description and hidden status by UUID. Returns 200 with the updated tag or 409 for a duplicate name. |
 | DELETE `/tags/{id}` | Permanently delete a tag by UUID and detach it from all pages. Returns 200 or 404. |
+| GET `/languages` | List built-in languages with code, name and enabled state. Add `?language=ru` to list pages missing a Russian version, using their latest original titles. |
+| PUT `/languages/{code}` | Set public visibility with `{"enabled":true}`. Disabling the last enabled language returns 409. |
+| GET `/tags/{id}/translations` | Return translated names and descriptions keyed by language code. |
+| PUT `/tags/{id}/translations` | Send `{"language":"ru","name":"Новости","description":"Обновления"}`. An empty name removes the translation. |
 | GET `/pages` | 200 with pages sorted by slug, sorted tags and the selected home slug, e.g. `{"pages":[{"slug":"notes","title":"Field notes"}],"tags":["blog"],"home":""}`. Empty home means unset. |
 | GET `/pages/{slug}` | 200 with editor data. Optional query parameters are `language` and `version`. |
 | POST `/pages` | Create a page and first revision. Returns 201 with `{"slug":"notes"}`. |
@@ -21,6 +25,11 @@ API responses use JSON with `Cache-Control: no-store`.
 | PUT `/pages/{slug}/tags` | Send `{"tag":"blog","assigned":true}` to attach an existing tag or use `false` to detach it. Returns 200 with the assignment. Applies across translations without creating a revision. |
 | PUT `/home` | Send `{"slug":"notes"}`. Returns 200 with `{"home":"notes"}`. The root redirect changes immediately. |
 | POST `/preview` | Send `{"source":"# Notes"}`. Returns 200 with an `html` string rendered from Markdown without saving. |
+
+Tag updates can include a `translations` object keyed by language code, such as
+`{"name":"News","translations":{"fr":{"name":"Actualités","description":"Articles récents"}}}`.
+Changes to the tag and all supplied translations commit together. Omitted
+translations are preserved. An empty translated name removes the translation.
 
 Hidden tags remain accessible by URL and available in the editor. Only public navigation filters them out.
 
@@ -32,7 +41,7 @@ Example body for POST `/pages`
 {"slug":"notes","title":"Field notes","language":"en","format":"markdown","source":"# Notes","tags":["blog"]}
 ```
 
-The optional `title` is shared across translations and revisions. Omit it on revision requests to preserve the current title. Send an empty string to display the slug again.
+Each revision stores its own optional `title`. Omit it on revision requests to preserve the current title. Send an empty string to display the slug again.
 
 For POST `/pages/notes/versions`, omit the slug or match the URL. Send the
 complete source and format (`markdown` or `html`) on each write. Source must
@@ -40,10 +49,10 @@ contain non-whitespace text and fit in 2 MiB. To add Russian while keeping
 the current tags, send the following body.
 
 ```json
-{"language":"ru","format":"markdown","source":"# Заметки"}
+{"language":"ru","title":"Заметки","format":"markdown","source":"# Заметки"}
 ```
 
-Language defaults to `und` on creation and to the page's original language
+Language must be supported. Disabled languages remain editable. It defaults to English (or the first enabled code) on creation and to the page's original language
 on later reads and writes. A tag array replaces tags across all languages. Use existing tag names only. Unknown names return 422 and cancel the entire publish operation.
 Send `[]` to clear them. Omission or `null` preserves them. Reload the page
 after publishing to retrieve its updated history.
@@ -55,7 +64,7 @@ GET `/pages/notes?language=ru&version=1` returns a document like this.
 ```json
 {
   "slug": "notes",
-  "title": "Field notes",
+  "title": "Заметки",
   "language": "ru",
   "defaultLanguage": "en",
   "languages": ["en", "ru"],

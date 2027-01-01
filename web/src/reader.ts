@@ -49,3 +49,25 @@ document.addEventListener("DOMContentLoaded", () => {
     ?.addEventListener("click", () => window.print());
   document.querySelector("#tools")?.removeAttribute("hidden");
 });
+
+// The server reads the site cookie before rendering. Notify other reader tabs
+// after a language selection, without interrupting an editor's unsaved work.
+if (!location.pathname.startsWith("/manage") && "BroadcastChannel" in window) {
+  const changes = new BroadcastChannel("pages.language");
+  const url = new URL(location.href);
+  if (url.searchParams.get("language") === root.lang) {
+    changes.postMessage(root.lang);
+  }
+  changes.onmessage = ({ data }) => {
+    if (data === root.lang) return;
+    url.searchParams.delete("language");
+    location.replace(url.href);
+  };
+}
+
+document.addEventListener("change", (event) => {
+  const field = event.target;
+  if (field instanceof HTMLSelectElement && field.id === "reader-language") {
+    field.form?.requestSubmit();
+  }
+});

@@ -11,17 +11,18 @@ import (
 )
 
 type app struct {
+	conn      *sql.DB
 	publisher *pages.Service
 	db        *db.Queries
 }
 
 func newHandler(conn *sql.DB) http.Handler {
-	a := app{publisher: pages.New(conn), db: db.New(conn)}
+	a := app{conn: conn, publisher: pages.New(conn), db: db.New(conn)}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", a.home)
-	mux.HandleFunc("GET /tags", a.tag)
-	mux.HandleFunc("GET /public/{slug}", a.publicPage)
-	mux.HandleFunc("GET /public/{slug}/document", a.document)
+	mux.HandleFunc("GET /{$}", a.localized(a.home))
+	mux.HandleFunc("GET /tags", a.localized(a.tag))
+	mux.HandleFunc("GET /public/{slug}", a.localized(a.publicPage))
+	mux.HandleFunc("GET /public/{slug}/document", a.localized(a.document))
 	mux.HandleFunc("GET /manage", a.manage)
 	mux.HandleFunc("POST /manage", a.publish)
 	mux.HandleFunc("GET /manage/{slug}", a.manage)

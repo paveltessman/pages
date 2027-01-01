@@ -1,15 +1,13 @@
 -- name: CreatePage :one
 INSERT INTO pages (slug, default_language)
-VALUES (sqlc.arg(slug), coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), 'und'))
+VALUES (sqlc.arg(slug), coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), (SELECT code FROM languages WHERE enabled ORDER BY code='en' DESC, code LIMIT 1)))
 ON CONFLICT (slug) DO NOTHING RETURNING id;
 
--- name: SetPageTitle :exec
-UPDATE pages SET title = sqlc.arg(title) WHERE slug = sqlc.arg(slug);
-
 -- name: PublishVersion :execrows
-INSERT INTO page_versions (page_id, language, version, source, format)
+INSERT INTO page_versions (page_id, language, version, source, format, title)
 SELECT p.id, coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), p.default_language),
-       coalesce(max(v.version), 0) + 1, sqlc.arg(source), sqlc.arg(format)
+       coalesce(max(v.version), 0) + 1, sqlc.arg(source), sqlc.arg(format),
+       coalesce(CAST(sqlc.narg(title) AS TEXT), v.title, '') AS title
 FROM pages p LEFT JOIN page_versions v ON p.id = v.page_id
     AND v.language = coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), p.default_language)
 WHERE p.slug = sqlc.arg(slug)
@@ -54,9 +52,6 @@ WHERE slug = ? ORDER BY name;
 -- name: DeleteTag :execrows
 DELETE FROM tags WHERE id = ?;
 
--- name: ListVisibleTags :many
-SELECT name FROM tags WHERE NOT hidden ORDER BY name;
-
 -- name: CreateTag :one
 INSERT INTO tags (name, description, hidden) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING RETURNING *;
 
@@ -76,7 +71,7 @@ SELECT * FROM tags ORDER BY name;
 SELECT name FROM tags ORDER BY name;
 
 -- name: ListPages :many
-SELECT slug, title FROM pages
+SELECT slug, (SELECT title FROM page_versions WHERE page_id=pages.id AND language=pages.default_language ORDER BY version DESC LIMIT 1) AS title FROM pages
 WHERE CAST(sqlc.arg(tag) AS TEXT) = '' OR id IN (SELECT page_id FROM tagged_pages JOIN tags ON tags.id = tag_id WHERE name = sqlc.arg(tag))
 ORDER BY slug;
 
@@ -96,3 +91,52 @@ WHERE page_id = (SELECT id FROM pages WHERE slug = sqlc.arg(slug))
 
 -- name: PageID :one
 SELECT id FROM pages WHERE slug = ?;
+
+-- name: SiteLanguages :many
+SELECT * FROM languages ORDER BY enabled DESC, code='en' DESC, code;
+
+-- name: LanguageByCode :one
+SELECT * FROM languages WHERE code=?;
+
+-- name: UpdateLanguage :execrows
+UPDATE languages SET enabled=sqlc.arg(enabled)
+WHERE languages.code=sqlc.arg(code) AND (sqlc.arg(enabled) OR EXISTS(SELECT 1 FROM languages l WHERE l.enabled AND l.code<>sqlc.arg(code)));
+
+-- name: UntranslatedPages :many
+SELECT p.slug, v.title
+FROM pages p JOIN page_versions v ON v.page_id=p.id AND v.language=p.default_language
+WHERE v.version=(SELECT max(version) FROM page_versions WHERE page_id=p.id AND language=p.default_language)
+AND NOT EXISTS (SELECT 1 FROM page_versions t WHERE t.page_id=p.id AND t.language=?)
+ORDER BY p.slug;
+
+-- name: PublicPages :many
+WITH preference AS (SELECT CAST(sqlc.arg(language) AS TEXT) AS code), ranked AS (
+ SELECT p.slug,v.title,row_number() OVER (PARTITION BY p.id ORDER BY
+ v.language=(SELECT code FROM preference) DESC,v.language=p.default_language DESC,v.language,v.version DESC) AS priority
+ FROM pages p JOIN page_versions v ON v.page_id=p.id JOIN languages l ON l.code=v.language
+ WHERE l.enabled AND (CAST(sqlc.arg(tag) AS TEXT)='' OR p.id IN
+ (SELECT page_id FROM tagged_pages JOIN tags ON tags.id=tag_id WHERE name=sqlc.arg(tag)))
+)
+SELECT slug,title FROM ranked WHERE priority=1 ORDER BY slug;
+
+-- name: ReaderLanguage :one
+WITH preference AS (SELECT CAST(sqlc.arg(language) AS TEXT) AS code)
+SELECT v.language FROM page_versions v JOIN pages p ON p.id=v.page_id JOIN languages l ON l.code=v.language
+WHERE p.slug=sqlc.arg(slug) AND l.enabled
+ORDER BY v.language=(SELECT code FROM preference) DESC,v.language=p.default_language DESC,v.language LIMIT 1;
+
+-- name: LocalTags :many
+SELECT t.id,t.name AS original,coalesce(x.name,t.name) AS name,
+ coalesce(x.description,t.description) AS description,t.hidden
+FROM tags t LEFT JOIN tag_translations x ON x.tag_id=t.id AND x.language=?
+ORDER BY coalesce(x.name,t.name);
+
+-- name: TranslateTag :execrows
+INSERT OR IGNORE INTO tag_translations(tag_id,language,name,description)
+VALUES(?,?,?,?) ON CONFLICT(tag_id,language) DO UPDATE SET name=excluded.name,description=excluded.description;
+
+-- name: TagTranslations :many
+SELECT * FROM tag_translations WHERE tag_id=?;
+
+-- name: RemoveTranslation :exec
+DELETE FROM tag_translations WHERE tag_id=? AND language=?;

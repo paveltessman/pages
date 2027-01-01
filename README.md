@@ -22,19 +22,25 @@ For Markdown, choose **Markdown** under **Format**, paste the text, publish, and
 
 ## Organize a site
 
-1. Choose a language code such as `en` on creation. Leaving it blank assigns
-   `und` (undetermined), which is also the language of pages migrated from v1.
+1. In **Manage languages**, choose **Edit** to change public visibility or open
+   pages that still need translation. English starts enabled and Russian starts disabled.
+   Editors can write both languages at any time. At least one must stay public.
+   The reader's selection controls navigation, tools, tag translations and page versions.
 2. Create tags in **Manage tags**. In the page editor, search and select
    existing tags. Changes save immediately across translations without creating
    a revision. New pages save their tags on first publish.
-   Each tag has a plain-text description above its page list. Renaming changes
+   Choose **Edit** on a tag and switch languages to edit names and descriptions.
+   **Save changes** saves all edited languages together.
+   Missing translations use the original tag text. Renaming changes
    the public URL and keeps assignments. Uncheck **Show in public navigation**
    to hide a tag from the header. Anyone with the link can still open it.
    **Delete tag** permanently removes the tag from all pages and leaves the
    pages intact.
-3. Use **Add translation** to start a new language. For example, publishing
+3. Select a **Page language** to write its title and content. For example, publishing
    `ru` on the calculator creates `/public/llm-cost-calculator?language=ru`.
-   The original language stays at the plain URL. Language drafts are held
+   Reader language choices persist across the public site in a cookie.
+   Missing translations use the original language if enabled, then the first
+   available language by code. Language drafts are held
    in memory while switching between them. Publish before leaving the editor.
 4. Choose **Set as home page** on a published page to redirect `/` to it.
    Until a home page is selected, the root lists all published pages.
@@ -139,3 +145,10 @@ The Markdown reader uses `public.templ` with the small TypeScript entry in
 
 For browser tests, run `make frontend`, then `npm --prefix web run playwright -- install chromium`
 once. Run `make browser-test` to build Pages and test it with a temporary database.
+
+## Adding a reader language
+
+Add an entry to `internal/i18n/catalog.go` with a lowercase language code,
+native name and all reader labels. Rebuild and restart the app. Startup adds
+new codes as disabled without changing existing visibility settings. Editors can
+then prepare translations and enable the language in **Manage languages**.

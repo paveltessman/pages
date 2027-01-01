@@ -71,6 +71,7 @@ func TestEmbeddedAssets(t *testing.T) {
 
 func TestPublicSite(t *testing.T) {
 	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	a.api("PUT", "languages/ru", `{"enabled":true}`, 200, nil)
 	get := func(path string, code int) string {
 		t.Helper()
 		w := a.request("GET", path, nil, "")
@@ -98,7 +99,7 @@ func TestPublicSite(t *testing.T) {
 		t.Fatal("wrong home")
 	}
 	doc := get("/public/hello", 200)
-	for _, want := range []string{"<h1>Welcome</h1>", `href="/public/hello?language=ru"`, "A &amp; B"} {
+	for _, want := range []string{"<h1>Welcome</h1>", `value="ru"`, "A &amp; B"} {
 		if !strings.Contains(doc, want) {
 			t.Fatalf("missing %s", want)
 		}
@@ -114,13 +115,14 @@ func TestPublicSite(t *testing.T) {
 
 func TestPageTitle(t *testing.T) {
 	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	a.api("PUT", "languages/ru", `{"enabled":true}`, 200, nil)
 	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
 	a.api("POST", "pages", `{"slug":"notes","title":"  Field & Forest  ","format":"markdown","source":"Hello","tags":["blog"]}`, 201, nil)
-	a.api("POST", "pages/notes/versions", `{"language":"fr","format":"html","source":"Bonjour"}`, 201, nil)
+	a.api("POST", "pages/notes/versions", `{"language":"ru","title":"Лес","format":"html","source":"Здравствуйте"}`, 201, nil)
 	a.api("POST", "pages", `{"slug":"untitled","title":"  ","format":"html","source":"Hello"}`, 201, nil)
 	for path, want := range map[string]string{
 		"/public/notes":             "<title>Field &amp; Forest</title>",
-		"/public/notes?language=fr": "<title>Field &amp; Forest</title>",
+		"/public/notes?language=ru": "<title>Лес</title>",
 		"/public/untitled":          "<title>untitled</title>",
 		"/tags?tag=blog":            `href="/public/notes">Field &amp; Forest<`,
 		"/":                         `href="/public/notes">Field &amp; Forest<`,

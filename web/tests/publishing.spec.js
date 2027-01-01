@@ -7,12 +7,15 @@ test("publish a multilingual site and isolate HTML", async ({
   baseURL,
 }) => {
   const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.request.put("/manage/api/languages/ru", {
+    data: { enabled: true },
+  });
   for (const name of ["News & notes", "Articles"]) {
     await page.request.post("/manage/api/tags", { data: { name } });
   }
   await page.goto("/manage");
   await page.locator("#editor #slug").fill("hello");
-  await page.getByLabel("Language code").fill("en");
+  await page.getByLabel("Page language").selectOption("en");
   await page.getByLabel("Search tags").fill("NEWS");
   const news = page.getByRole("checkbox", { name: "News & notes" });
   await news.check();
@@ -33,9 +36,7 @@ test("publish a multilingual site and isolate HTML", async ({
   await button("Set as home page").click();
   await page.getByText("Current home page").waitFor();
   await page.locator("#source").fill("# Draft");
-  await button("Add translation").click();
-  await page.getByLabel("Translation language").fill("ru");
-  await button("Open translation").click();
+  await page.getByLabel("Page language").selectOption("ru");
   await page.locator("#format").selectOption("html");
   await page
     .locator("#source")
@@ -54,7 +55,7 @@ test("publish a multilingual site and isolate HTML", async ({
   await button("Close").click();
   await button("Publish version").click();
   await page.getByText("Version 1 published.").waitFor();
-  await page.getByRole("button", { name: /^en/ }).click();
+  await page.getByLabel("Page language").selectOption("en");
   assert.equal(await page.locator("#source").inputValue(), "# Draft");
   await page.locator(".version").click();
   assert.equal(
@@ -79,7 +80,7 @@ test("publish a multilingual site and isolate HTML", async ({
   await page.locator("#theme").click();
   await page.getByText("News & notes").click();
   await page.getByText("hello").click();
-  await page.locator('[hreflang="ru"]').click();
+  await page.getByRole("combobox", { name: "Language" }).selectOption("ru");
   await page
     .frameLocator("iframe")
     .locator('body[data-result="isolated"]')
@@ -111,7 +112,9 @@ test("theme follows the system until changed and syncs across pages", async ({
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(newPage).toHaveCSS("background-color", "rgb(0, 0, 0)");
   await expect(publish).toHaveCSS("background-color", "rgb(0, 0, 0)");
-  await expect(page.locator(".toolbar .actions > :last-child")).toHaveId("theme");
+  await expect(page.locator(".toolbar .actions > :last-child")).toHaveId(
+    "theme",
+  );
   await expect(page.locator("#theme span:visible")).toHaveCSS(
     "mask-image",
     /svg/,
@@ -133,8 +136,12 @@ test("theme follows the system until changed and syncs across pages", async ({
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
 });
 
-test("show only the editor shell during startup and offer retry on failure", async ({ page }) => {
-  const request = new Promise((resolve) => page.route("**/manage/api/pages", resolve));
+test("show only the editor shell during startup and offer retry on failure", async ({
+  page,
+}) => {
+  const request = new Promise((resolve) =>
+    page.route("**/manage/api/pages", resolve),
+  );
   await page.goto("/manage");
   const route = await request;
   await expect(page.locator("#basic")).toHaveCount(0);
@@ -143,15 +150,21 @@ test("show only the editor shell during startup and offer retry on failure", asy
   await expect(page.getByRole("alert")).toBeVisible();
 });
 
-test("keep the editor visible until the next page is ready", async ({ page }) => {
+test("keep the editor visible until the next page is ready", async ({
+  page,
+}) => {
   await page.goto("/manage");
   await page.locator("#slug").fill("steady");
   await page.locator("#source").fill("Still here");
-  await page.evaluate(() => { window.originalDocument = document; });
+  await page.evaluate(() => {
+    window.originalDocument = document;
+  });
 
   async function pauseCatalog() {
     let capture;
-    const pending = new Promise((resolve) => { capture = resolve; });
+    const pending = new Promise((resolve) => {
+      capture = resolve;
+    });
     await page.route("**/manage/api/pages", (route) => {
       if (route.request().method() === "GET") capture(route);
       else return route.continue();
@@ -194,7 +207,10 @@ test("keep the editor visible until the next page is ready", async ({ page }) =>
 });
 
 test("find published pages by title or slug", async ({ page, request }) => {
-  for (const [slug, title] of [["trail-log", "Field Notes"], ["no-title", ""]]) {
+  for (const [slug, title] of [
+    ["trail-log", "Field Notes"],
+    ["no-title", ""],
+  ]) {
     const response = await request.post("/manage/api/pages", {
       data: { slug, title, source: "Hello", format: "markdown" },
     });
@@ -202,7 +218,9 @@ test("find published pages by title or slug", async ({ page, request }) => {
   }
   await page.goto("/manage");
   const search = page.getByRole("searchbox", { name: "Find a page" });
-  const links = page.getByRole("navigation", { name: "Published pages" }).locator("a");
+  const links = page
+    .getByRole("navigation", { name: "Published pages" })
+    .locator("a");
   await expect(links.filter({ hasText: "no-title" })).toBeVisible();
   for (const query of ["  fIeLd  ", "TRAIL"]) {
     await search.fill(query);
@@ -221,11 +239,13 @@ test("create and edit a tag before assigning pages", async ({ page }) => {
   await page.getByRole("button", { name: "New tag" }).click();
   const dialog = page.getByRole("dialog");
   async function expectCompactDialog() {
-    const extraSpace = await dialog.evaluate(element => {
+    const extraSpace = await dialog.evaluate((element) => {
       const buttons = element.querySelector(".actions");
-      return element.getBoundingClientRect().bottom
-        - buttons.getBoundingClientRect().bottom
-        - parseFloat(getComputedStyle(element).paddingBottom);
+      return (
+        element.getBoundingClientRect().bottom -
+        buttons.getBoundingClientRect().bottom -
+        parseFloat(getComputedStyle(element).paddingBottom)
+      );
     });
     expect(extraSpace).toBeLessThan(2);
   }
@@ -233,7 +253,11 @@ test("create and edit a tag before assigning pages", async ({ page }) => {
   await dialog.getByLabel("Name").fill("Travel");
   await dialog.getByLabel("Description").fill("Trip reports");
   await dialog.getByText("Create tag").click();
-  await page.locator("section").filter({ hasText: "Travel" }).getByText("Edit").click();
+  await page
+    .locator("section")
+    .filter({ hasText: "Travel" })
+    .getByText("Edit")
+    .click();
   await expect(dialog.getByLabel("Description")).toHaveValue("Trip reports");
   await expectCompactDialog();
   await dialog.getByLabel("Name").fill("Field trips");
@@ -244,13 +268,19 @@ test("create and edit a tag before assigning pages", async ({ page }) => {
   await expect(page.locator("main")).toContainText("Reports from the field");
   await expect(page.locator("header")).not.toContainText("Field trips");
   await page.goto("/manage?section=tags");
-  await page.locator("section").filter({ hasText: "Field trips" }).getByText("Edit").click();
-  page.once("dialog", d => d.accept());
+  await page
+    .locator("section")
+    .filter({ hasText: "Field trips" })
+    .getByText("Edit")
+    .click();
+  page.once("dialog", (d) => d.accept());
   await dialog.getByText("Delete tag").click();
   await expect(page.getByText("Field trips")).toHaveCount(0);
 });
 
-test("tag changes save independently of drafts and revisions", async ({ page }) => {
+test("tag changes save independently of drafts and revisions", async ({
+  page,
+}) => {
   await page.request.post("/manage/api/tags", { data: { name: "Settings" } });
   const path = "/manage/api/pages/tag-settings";
   await page.request.post("/manage/api/pages", {
@@ -261,7 +291,7 @@ test("tag changes save independently of drafts and revisions", async ({ page }) 
   await source.fill("Unpublished changes");
   const option = page.getByRole("checkbox", { name: "Settings" });
   for (const assigned of [true, false]) {
-    const saved = page.waitForResponse(r => r.url().endsWith(path + "/tags"));
+    const saved = page.waitForResponse((r) => r.url().endsWith(path + "/tags"));
     await option.setChecked(assigned);
     expect((await saved).ok()).toBe(true);
     const current = await (await page.request.get(path)).json();
@@ -270,11 +300,76 @@ test("tag changes save independently of drafts and revisions", async ({ page }) 
     expect(current.versions).toHaveLength(1);
     await expect(source).toHaveValue("Unpublished changes");
   }
-  await page.route("**" + path + "/tags", route =>
+  await page.route("**" + path + "/tags", (route) =>
     route.fulfill({ status: 422, json: { error: "Tag unavailable" } }),
   );
   await option.click();
   await expect(page.getByRole("alert")).toHaveText("Tag unavailable");
   await expect(option).not.toBeChecked();
   await expect(source).toHaveValue("Unpublished changes");
+});
+
+test("manage languages and persist the reader choice across tags", async ({
+  page,
+}) => {
+  await page.request.post("/manage/api/tags", { data: { name: "Reports" } });
+  await page.request.post("/manage/api/pages", {
+    data: {
+      slug: "reports",
+      tags: ["Reports"],
+      source: "Reports",
+      format: "markdown",
+    },
+  });
+  await page.goto("/manage?section=languages");
+  await expect(page.getByText("Add language")).toHaveCount(0);
+  const dialog = page.getByRole("dialog");
+  const russian = page.locator("section").filter({ hasText: "Русский" });
+  await russian.getByText("Edit").click();
+  await dialog.getByLabel("Enabled on the public site").uncheck();
+  await dialog.getByText("Save changes").click();
+  await expect(russian).toContainText("Disabled");
+  await russian.getByText("Edit").click();
+  await dialog.getByRole("link", { name: "reports", exact: true }).click();
+  await expect(page.getByLabel("Page language")).toHaveValue("ru");
+  await expect(page.locator("#source")).toHaveValue("");
+  await page.getByLabel("Page language").selectOption("en");
+  await expect(page.locator("#source")).toHaveValue("Reports");
+  await page.goto("/manage?section=languages");
+  await russian.getByText("Edit").click();
+  await dialog.getByLabel("Enabled on the public site").check();
+  await dialog.getByText("Save changes").click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(russian).toContainText("Русский");
+  await page
+    .locator("section")
+    .filter({ hasText: "English" })
+    .getByText("Edit")
+    .click();
+  await expect(
+    dialog.getByRole("link", { name: "reports", exact: true }),
+  ).toHaveCount(0);
+  await expect(dialog.getByText("Delete language")).toHaveCount(0);
+  await dialog.getByText("Cancel").click();
+  await page.goto("/manage?section=tags");
+  const tag = page.locator("section").filter({ hasText: "Reports" }).first();
+  await tag.getByText("Edit").click();
+  await dialog.getByLabel("Description").fill("All reports");
+  await dialog.getByLabel("Language").selectOption("ru");
+  await dialog.getByLabel("Name").fill("Отчёты");
+  await dialog.getByLabel("Description").fill("Все отчёты");
+  await dialog.getByLabel("Language").selectOption("en");
+  await expect(dialog.getByLabel("Description")).toHaveValue("All reports");
+  await dialog.getByText("Save changes").click();
+  await expect(tag).toContainText("All reports");
+  await page.goto("/public/reports");
+  const other = await page.context().newPage();
+  await other.goto("/tags?tag=Reports");
+  await page.getByRole("combobox", { name: "Language" }).selectOption("ru");
+  await expect(other.locator("h1")).toHaveText("Отчёты");
+  await page.getByRole("link", { name: "Отчёты" }).click();
+  await expect(page.locator("h1")).toHaveText("Отчёты");
+  await expect(page.locator(".tag-description")).toHaveText("Все отчёты");
+  await expect(page.locator(".brand")).toHaveText("Главная");
 });

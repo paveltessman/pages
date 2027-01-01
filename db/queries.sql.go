@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const addPageTag = `-- name: AddPageTag :execrows
@@ -39,7 +40,7 @@ func (q *Queries) ClearPageTags(ctx context.Context, slug string) error {
 
 const createPage = `-- name: CreatePage :one
 INSERT INTO pages (slug, default_language)
-VALUES (?1, coalesce(nullif(CAST(?2 AS TEXT), ''), 'und'))
+VALUES (?1, coalesce(nullif(CAST(?2 AS TEXT), ''), (SELECT code FROM languages WHERE enabled ORDER BY code='en' DESC, code LIMIT 1)))
 ON CONFLICT (slug) DO NOTHING RETURNING id
 `
 
@@ -141,6 +142,17 @@ func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVers
 	return i, err
 }
 
+const languageByCode = `-- name: LanguageByCode :one
+SELECT code, enabled FROM languages WHERE code=?
+`
+
+func (q *Queries) LanguageByCode(ctx context.Context, code string) (Language, error) {
+	row := q.db.QueryRowContext(ctx, languageByCode, code)
+	var i Language
+	err := row.Scan(&i.Code, &i.Enabled)
+	return i, err
+}
+
 const latestVersion = `-- name: LatestVersion :one
 SELECT title, version, source, format, language FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
@@ -232,7 +244,7 @@ func (q *Queries) ListPageTags(ctx context.Context, slug string) ([]string, erro
 }
 
 const listPages = `-- name: ListPages :many
-SELECT slug, title FROM pages
+SELECT slug, (SELECT title FROM page_versions WHERE page_id=pages.id AND language=pages.default_language ORDER BY version DESC LIMIT 1) AS title FROM pages
 WHERE CAST(?1 AS TEXT) = '' OR id IN (SELECT page_id FROM tagged_pages JOIN tags ON tags.id = tag_id WHERE name = ?1)
 ORDER BY slug
 `
@@ -365,23 +377,40 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]L
 	return items, nil
 }
 
-const listVisibleTags = `-- name: ListVisibleTags :many
-SELECT name FROM tags WHERE NOT hidden ORDER BY name
+const localTags = `-- name: LocalTags :many
+SELECT t.id,t.name AS original,coalesce(x.name,t.name) AS name,
+ coalesce(x.description,t.description) AS description,t.hidden
+FROM tags t LEFT JOIN tag_translations x ON x.tag_id=t.id AND x.language=?
+ORDER BY coalesce(x.name,t.name)
 `
 
-func (q *Queries) ListVisibleTags(ctx context.Context) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listVisibleTags)
+type LocalTagsRow struct {
+	ID          string
+	Original    string
+	Name        string
+	Description string
+	Hidden      bool
+}
+
+func (q *Queries) LocalTags(ctx context.Context, language string) ([]LocalTagsRow, error) {
+	rows, err := q.db.QueryContext(ctx, localTags, language)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []LocalTagsRow
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var i LocalTagsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Original,
+			&i.Name,
+			&i.Description,
+			&i.Hidden,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, name)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -414,13 +443,58 @@ func (q *Queries) PageID(ctx context.Context, slug string) (string, error) {
 	return id, err
 }
 
+const publicPages = `-- name: PublicPages :many
+WITH preference AS (SELECT CAST(?1 AS TEXT) AS code), ranked AS (
+ SELECT p.slug,v.title,row_number() OVER (PARTITION BY p.id ORDER BY
+ v.language=(SELECT code FROM preference) DESC,v.language=p.default_language DESC,v.language,v.version DESC) AS priority
+ FROM pages p JOIN page_versions v ON v.page_id=p.id JOIN languages l ON l.code=v.language
+ WHERE l.enabled AND (CAST(?2 AS TEXT)='' OR p.id IN
+ (SELECT page_id FROM tagged_pages JOIN tags ON tags.id=tag_id WHERE name=?2))
+)
+SELECT slug,title FROM ranked WHERE priority=1 ORDER BY slug
+`
+
+type PublicPagesParams struct {
+	Language string
+	Tag      string
+}
+
+type PublicPagesRow struct {
+	Slug  string
+	Title string
+}
+
+func (q *Queries) PublicPages(ctx context.Context, arg PublicPagesParams) ([]PublicPagesRow, error) {
+	rows, err := q.db.QueryContext(ctx, publicPages, arg.Language, arg.Tag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublicPagesRow
+	for rows.Next() {
+		var i PublicPagesRow
+		if err := rows.Scan(&i.Slug, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const publishVersion = `-- name: PublishVersion :execrows
-INSERT INTO page_versions (page_id, language, version, source, format)
+INSERT INTO page_versions (page_id, language, version, source, format, title)
 SELECT p.id, coalesce(nullif(CAST(?1 AS TEXT), ''), p.default_language),
-       coalesce(max(v.version), 0) + 1, ?2, ?3
+       coalesce(max(v.version), 0) + 1, ?2, ?3,
+       coalesce(CAST(?4 AS TEXT), v.title, '') AS title
 FROM pages p LEFT JOIN page_versions v ON p.id = v.page_id
     AND v.language = coalesce(nullif(CAST(?1 AS TEXT), ''), p.default_language)
-WHERE p.slug = ?4
+WHERE p.slug = ?5
 GROUP BY p.id
 `
 
@@ -428,6 +502,7 @@ type PublishVersionParams struct {
 	Language string
 	Source   string
 	Format   string
+	Title    sql.NullString
 	Slug     string
 }
 
@@ -436,12 +511,32 @@ func (q *Queries) PublishVersion(ctx context.Context, arg PublishVersionParams) 
 		arg.Language,
 		arg.Source,
 		arg.Format,
+		arg.Title,
 		arg.Slug,
 	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const readerLanguage = `-- name: ReaderLanguage :one
+WITH preference AS (SELECT CAST(?2 AS TEXT) AS code)
+SELECT v.language FROM page_versions v JOIN pages p ON p.id=v.page_id JOIN languages l ON l.code=v.language
+WHERE p.slug=?1 AND l.enabled
+ORDER BY v.language=(SELECT code FROM preference) DESC,v.language=p.default_language DESC,v.language LIMIT 1
+`
+
+type ReaderLanguageParams struct {
+	Slug     string
+	Language string
+}
+
+func (q *Queries) ReaderLanguage(ctx context.Context, arg ReaderLanguageParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, readerLanguage, arg.Slug, arg.Language)
+	var language string
+	err := row.Scan(&language)
+	return language, err
 }
 
 const removePageTag = `-- name: RemovePageTag :execrows
@@ -463,6 +558,20 @@ func (q *Queries) RemovePageTag(ctx context.Context, arg RemovePageTagParams) (i
 	return result.RowsAffected()
 }
 
+const removeTranslation = `-- name: RemoveTranslation :exec
+DELETE FROM tag_translations WHERE tag_id=? AND language=?
+`
+
+type RemoveTranslationParams struct {
+	TagID    string
+	Language string
+}
+
+func (q *Queries) RemoveTranslation(ctx context.Context, arg RemoveTranslationParams) error {
+	_, err := q.db.ExecContext(ctx, removeTranslation, arg.TagID, arg.Language)
+	return err
+}
+
 const setMainPage = `-- name: SetMainPage :execrows
 INSERT INTO site_settings (id, main_page_id)
 SELECT 1, id FROM pages WHERE slug = ?
@@ -478,18 +587,31 @@ func (q *Queries) SetMainPage(ctx context.Context, slug string) (int64, error) {
 	return result.RowsAffected()
 }
 
-const setPageTitle = `-- name: SetPageTitle :exec
-UPDATE pages SET title = ?1 WHERE slug = ?2
+const siteLanguages = `-- name: SiteLanguages :many
+SELECT code, enabled FROM languages ORDER BY enabled DESC, code='en' DESC, code
 `
 
-type SetPageTitleParams struct {
-	Title string
-	Slug  string
-}
-
-func (q *Queries) SetPageTitle(ctx context.Context, arg SetPageTitleParams) error {
-	_, err := q.db.ExecContext(ctx, setPageTitle, arg.Title, arg.Slug)
-	return err
+func (q *Queries) SiteLanguages(ctx context.Context) ([]Language, error) {
+	rows, err := q.db.QueryContext(ctx, siteLanguages)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Language
+	for rows.Next() {
+		var i Language
+		if err := rows.Scan(&i.Code, &i.Enabled); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const tagByID = `-- name: TagByID :one
@@ -506,6 +628,117 @@ func (q *Queries) TagByID(ctx context.Context, id string) (Tag, error) {
 		&i.Hidden,
 	)
 	return i, err
+}
+
+const tagTranslations = `-- name: TagTranslations :many
+SELECT tag_id, language, name, description FROM tag_translations WHERE tag_id=?
+`
+
+func (q *Queries) TagTranslations(ctx context.Context, tagID string) ([]TagTranslation, error) {
+	rows, err := q.db.QueryContext(ctx, tagTranslations, tagID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TagTranslation
+	for rows.Next() {
+		var i TagTranslation
+		if err := rows.Scan(
+			&i.TagID,
+			&i.Language,
+			&i.Name,
+			&i.Description,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const translateTag = `-- name: TranslateTag :execrows
+INSERT OR IGNORE INTO tag_translations(tag_id,language,name,description)
+VALUES(?,?,?,?) ON CONFLICT(tag_id,language) DO UPDATE SET name=excluded.name,description=excluded.description
+`
+
+type TranslateTagParams struct {
+	TagID       string
+	Language    string
+	Name        string
+	Description string
+}
+
+func (q *Queries) TranslateTag(ctx context.Context, arg TranslateTagParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, translateTag,
+		arg.TagID,
+		arg.Language,
+		arg.Name,
+		arg.Description,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const untranslatedPages = `-- name: UntranslatedPages :many
+SELECT p.slug, v.title
+FROM pages p JOIN page_versions v ON v.page_id=p.id AND v.language=p.default_language
+WHERE v.version=(SELECT max(version) FROM page_versions WHERE page_id=p.id AND language=p.default_language)
+AND NOT EXISTS (SELECT 1 FROM page_versions t WHERE t.page_id=p.id AND t.language=?)
+ORDER BY p.slug
+`
+
+type UntranslatedPagesRow struct {
+	Slug  string
+	Title string
+}
+
+func (q *Queries) UntranslatedPages(ctx context.Context, language string) ([]UntranslatedPagesRow, error) {
+	rows, err := q.db.QueryContext(ctx, untranslatedPages, language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UntranslatedPagesRow
+	for rows.Next() {
+		var i UntranslatedPagesRow
+		if err := rows.Scan(&i.Slug, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateLanguage = `-- name: UpdateLanguage :execrows
+UPDATE languages SET enabled=?1
+WHERE languages.code=?2 AND (?1 OR EXISTS(SELECT 1 FROM languages l WHERE l.enabled AND l.code<>?2))
+`
+
+type UpdateLanguageParams struct {
+	Enabled bool
+	Code    string
+}
+
+func (q *Queries) UpdateLanguage(ctx context.Context, arg UpdateLanguageParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateLanguage, arg.Enabled, arg.Code)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateTag = `-- name: UpdateTag :one

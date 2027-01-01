@@ -19,9 +19,17 @@ import {
   X,
 } from "lucide-react";
 import { Input } from "./ui/input";
-import { api, readPage, type Catalog, type Content, type Page } from "./api";
+import { LanguageManager } from "./languages";
+import {
+  api,
+  catalog as loadCatalog,
+  readPage,
+  type Catalog,
+  type Content,
+  type Page,
+} from "./api";
 
-type Draft = Content & { page?: Page; dirty?: boolean };
+type Draft = Content & { title?: string; page?: Page; dirty?: boolean };
 type Modal = { html: string } | { revision: Page };
 const empty: Draft = { source: "", format: "markdown" };
 const size = (source: string) => new TextEncoder().encode(source).length;
@@ -44,7 +52,12 @@ function Library({ catalog, current }: { catalog: Catalog; current: string }) {
         New page
       </a>
       <a className="button" href="/manage?section=tags" target="_self">
-        <Tag />Manage tags
+        <Tag />
+        Manage tags
+      </a>
+      <a className="button" href="/manage?section=languages" target="_self">
+        <Languages />
+        Manage languages
       </a>
       <label className="search">
         <Search />
@@ -94,19 +107,63 @@ function ThemeButton() {
   );
 }
 
-type TagDetail = { id: string; name: string; description: string; hidden: boolean };
+type TagDetail = {
+  id: string;
+  name: string;
+  description: string;
+  hidden: boolean;
+};
 
-function TagManager({ site, initial }: { site: Catalog; initial: TagDetail[] }) {
+type TagText = Pick<TagDetail, "name" | "description">;
+type TagTexts = Record<string, TagText>;
+
+function TagManager({
+  site,
+  initial,
+}: {
+  site: Catalog;
+  initial: TagDetail[];
+}) {
   const [tags, setTags] = useState(initial);
   const [editing, setEditing] = useState<TagDetail>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
-  function open(tag?: TagDetail) {
+  const [language, setLanguage] = useState("");
+  const [originals, setOriginals] = useState<TagTexts>({});
+  const [drafts, setDrafts] = useState<TagTexts>({});
+  const [loading, setLoading] = useState(false);
+  const requestId = useRef(0);
+  const base = !originals.en ? "en" : "";
+  const current = drafts[language] ?? { name: "", description: "" };
+
+  async function open(tag?: TagDetail) {
+    const request = ++requestId.current;
     setEditing(tag);
     setError("");
+    setOriginals({});
+    setDrafts({});
+    setLanguage("en");
+    setLoading(!!tag);
     dialog.current?.showModal();
+    if (!tag) return;
+    try {
+      const translated = await api<TagTexts>(
+        "tags/" + tag.id + "/translations",
+      );
+      if (request !== requestId.current) return;
+      const key = !translated.en ? "en" : "";
+      setOriginals(translated);
+      setDrafts({
+        ...translated,
+        [key]: { name: tag.name, description: tag.description },
+      });
+      setLanguage(key);
+      setLoading(false);
+    } catch (e) {
+      if (request === requestId.current) setError((e as Error).message);
+    }
   }
 
   async function save(form: HTMLFormElement) {
@@ -114,14 +171,33 @@ function TagManager({ site, initial }: { site: Catalog; initial: TagDetail[] }) 
     setError("");
     try {
       const fields = new FormData(form);
+      const translations: TagTexts = {};
+      for (const [code, text] of Object.entries(drafts)) {
+        if (code === base || text === originals[code]) continue;
+        if (!text.name.trim() && text.description.trim()) {
+          setLanguage(code);
+          throw new Error("Enter a translated name or clear both fields.");
+        }
+        translations[code] = text;
+      }
+      if (!drafts[base]?.name.trim()) {
+        setLanguage(base);
+        throw new Error("Enter a name for the original tag.");
+      }
       const saved = await api<TagDetail>(
         editing ? "tags/" + editing.id : "tags",
-        { name: fields.get("name"), description: fields.get("description"), hidden: !fields.has("visible") },
+        {
+          ...drafts[base],
+          translations,
+          hidden: !fields.has("visible"),
+        },
         editing ? "PUT" : "POST",
       );
-      setTags([...tags.filter(t => t.id !== saved.id), saved].sort(
-        (a, b) => a.name.localeCompare(b.name),
-      ));
+      setTags(
+        [...tags.filter((t) => t.id !== saved.id), saved].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      );
       dialog.current?.close();
     } catch (e) {
       setError((e as Error).message);
@@ -131,12 +207,19 @@ function TagManager({ site, initial }: { site: Catalog; initial: TagDetail[] }) 
   }
 
   async function remove(tag: TagDetail) {
-    if (!confirm('Permanently delete "' + tag.name + '" and detach it from every page? This cannot be undone.')) return;
+    if (
+      !confirm(
+        'Permanently delete "' +
+          tag.name +
+          '" and detach it from every page? This cannot be undone.',
+      )
+    )
+      return;
     setSaving(true);
     setError("");
     try {
       await api("tags/" + tag.id, {}, "DELETE");
-      setTags(tags.filter(t => t.id !== tag.id));
+      setTags(tags.filter((t) => t.id !== tag.id));
       dialog.current?.close();
     } catch (e) {
       setError((e as Error).message);
@@ -152,15 +235,20 @@ function TagManager({ site, initial }: { site: Catalog; initial: TagDetail[] }) 
         <div className="toolbar row">
           <h1>Tags</h1>
           <div className="actions">
-            <button className="primary" onClick={() => open()}><Plus />New tag</button>
+            <button className="primary" onClick={() => open()}>
+              <Plus />
+              New tag
+            </button>
             <ThemeButton />
           </div>
         </div>
         {!tags.length && <p>No tags yet. Choose New tag to create one.</p>}
-        {tags.map(tag => (
+        {tags.map((tag) => (
           <section key={tag.id}>
             <div className="row">
-              <a href={"/tags?tag=" + encodeURIComponent(tag.name)}>{tag.name} <ArrowUpRight /></a>
+              <a href={"/tags?tag=" + encodeURIComponent(tag.name)}>
+                {tag.name} <ArrowUpRight />
+              </a>
               <div className="actions">
                 {tag.hidden && <small>Hidden from navigation</small>}
                 <button onClick={() => open(tag)}>Edit</button>
@@ -169,29 +257,101 @@ function TagManager({ site, initial }: { site: Catalog; initial: TagDetail[] }) 
             {tag.description && <p>{tag.description}</p>}
           </section>
         ))}
-        <dialog ref={dialog} aria-labelledby="tag-title" onCancel={e => {
-          if (saving) e.preventDefault();
-        }} onClose={() => dialog.current?.querySelector("form")?.reset()}>
-          <form key={editing?.id ?? "new"} onSubmit={e => {
-            e.preventDefault();
-            void save(e.currentTarget);
-          }}>
+        <dialog
+          ref={dialog}
+          aria-labelledby="tag-title"
+          onCancel={(e) => {
+            if (saving) e.preventDefault();
+          }}
+          onClose={() => dialog.current?.querySelector("form")?.reset()}
+        >
+          <form
+            key={editing?.id ?? "new"}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save(e.currentTarget);
+            }}
+          >
             <h2 id="tag-title">{editing ? "Edit tag" : "New tag"}</h2>
-            <label>Name<Input name="name" required defaultValue={editing?.name} /></label>
-            <label>Description<textarea name="description" defaultValue={editing?.description} /></label>
+            {editing && (
+              <label>
+                Language
+                <select
+                  value={language}
+                  disabled={loading || saving}
+                  onChange={(e) => setLanguage(e.target.value)}
+                >
+                  {!base && <option value="">Original</option>}
+                  {site.languages.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label>
+              Name
+              <Input
+                name="name"
+                disabled={loading || saving}
+                required={language === base}
+                value={current.name}
+                onChange={(e) =>
+                  setDrafts({
+                    ...drafts,
+                    [language]: { ...current, name: e.target.value },
+                  })
+                }
+              />
+            </label>
+            <label>
+              Description
+              <textarea
+                name="description"
+                disabled={loading || saving}
+                value={current.description}
+                onChange={(e) =>
+                  setDrafts({
+                    ...drafts,
+                    [language]: { ...current, description: e.target.value },
+                  })
+                }
+              />
+            </label>
+            {language !== base && (
+              <small>Clear both fields to use the original tag text.</small>
+            )}
             <label className="tag-option">
-              <input type="checkbox" name="visible" defaultChecked={!editing?.hidden} />
+              <input
+                type="checkbox"
+                name="visible"
+                defaultChecked={!editing?.hidden}
+              />
               Show in public navigation
             </label>
             {error && <p role="alert">{error}</p>}
             <div className="actions">
               {editing && (
-                <button className="delete-tag" type="button" disabled={saving} onClick={() => remove(editing)}>
+                <button
+                  className="delete-tag"
+                  type="button"
+                  disabled={saving}
+                  onClick={() => remove(editing)}
+                >
                   Delete tag
                 </button>
               )}
-              <button type="button" disabled={saving} onClick={() => dialog.current?.close()}>Cancel</button>
-              <button className="primary" disabled={saving}>{editing ? "Save changes" : "Create tag"}</button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => dialog.current?.close()}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={saving || loading}>
+                {editing ? "Save changes" : "Create tag"}
+              </button>
             </div>
           </form>
         </dialog>
@@ -250,11 +410,13 @@ function Inspector({
 }
 
 function Editor({
+  translation,
   initial,
   revision,
   site,
   limit,
 }: {
+  translation?: string;
   initial?: Page;
   revision?: Page;
   site: Catalog;
@@ -262,20 +424,35 @@ function Editor({
 }) {
   const [catalog, setCatalog] = useState(site);
   const [slug, setSlug] = useState(initial?.slug ?? "");
-  const savedTitle = useRef(initial?.title ?? "");
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [language, setLanguage] = useState(initial?.language ?? "");
+  const [language, setLanguage] = useState(() => {
+    const preference = document.cookie
+      .split("; ")
+      .find((item) => item.startsWith("pages.language="))
+      ?.split("=")[1];
+    return (
+      translation ??
+      initial?.language ??
+      site.languages.find((l) => l.enabled && l.code === preference)?.code ??
+      site.languages[0].code
+    );
+  });
   const [languages, setLanguages] = useState(initial?.languages ?? []);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(
-    initial ? { [language]: { ...initial, page: initial } } : { "": empty },
+    initial
+      ? {
+          [initial.language]: { ...initial, page: initial },
+          ...(translation && {
+            [translation]: { ...empty, format: initial.format },
+          }),
+        }
+      : { "": empty },
   );
   const [tags, setTags] = useState(initial?.tags ?? []);
   const [tagQuery, setTagQuery] = useState("");
-  const matches = catalog.tags.filter(name =>
+  const matches = catalog.tags.filter((name) =>
     name.toLowerCase().includes(tagQuery.trim().toLowerCase()),
   );
-  const [adding, setAdding] = useState(false);
-  const [code, setCode] = useState("");
+
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(
     new URLSearchParams(location.search).get("published") === "created"
@@ -283,13 +460,17 @@ function Editor({
       : "",
   );
   const [error, setError] = useState("");
-  const [modal, setModal] = useState<Modal | undefined>(revision ? { revision } : undefined);
+  const [modal, setModal] = useState<Modal | undefined>(
+    revision ? { revision } : undefined,
+  );
   const key = initial ? language : "";
   const draft = drafts[key];
   const bytes = size(draft.source);
   const tagsChanged = !initial && tags.length > 0;
-  const titleChanged = title !== savedTitle.current;
-  const dirty = Object.values(drafts).some((d) => d.dirty) || tagsChanged || titleChanged;
+  const title = draft.title ?? "";
+  const titleChanged = title !== (draft.page?.title ?? "");
+  const dirty =
+    Object.values(drafts).some((d) => d.dirty) || tagsChanged || titleChanged;
   const path = "/public/" + slug + "?language=" + encodeURIComponent(language);
 
   const [opening, setOpening] = useState(false);
@@ -305,7 +486,11 @@ function Editor({
       return;
     }
     const id = ++navigationId;
-    if (mode !== "replace" && dirty && !confirm("Discard unpublished changes?")) {
+    if (
+      mode !== "replace" &&
+      dirty &&
+      !confirm("Discard unpublished changes?")
+    ) {
       if (mode === "back") restoreEntry();
       setOpening(false);
       return;
@@ -334,7 +519,8 @@ function Editor({
 
   useEffect(() => {
     function traverse() {
-      if (history.state === entry && location.href === currentURL && !opening) return;
+      if (history.state === entry && location.href === currentURL && !opening)
+        return;
       void openPage(new URL(location.href), "back");
     }
     window.addEventListener("popstate", traverse);
@@ -353,7 +539,7 @@ function Editor({
       setBusy(false);
     }
   }
-  function edit(changes: Partial<Content>) {
+  function edit(changes: Partial<Content & { title: string }>) {
     setNotice("");
     setDrafts({ ...drafts, [key]: { ...draft, ...changes, dirty: true } });
   }
@@ -368,8 +554,7 @@ function Editor({
       });
     }
     setLanguage(lang);
-    setCode("");
-    setAdding(false);
+
     window.history.replaceState(
       entry,
       "",
@@ -378,7 +563,7 @@ function Editor({
     currentURL = location.href;
   }
   function toggleTag(name: string, assigned: boolean) {
-    setTags(assigned ? [...tags, name] : tags.filter(t => t !== name));
+    setTags(assigned ? [...tags, name] : tags.filter((t) => t !== name));
     if (!initial) return;
     void run(async () => {
       try {
@@ -410,8 +595,7 @@ function Editor({
     setNotice("Published. Updating version history…");
     const page = await readPage(slug, language);
     setDrafts({ ...drafts, [key]: { ...page, page } });
-    savedTitle.current = page.title;
-    setTitle(page.title);
+
     document.title = (page.title || slug) + " · Pages";
     setLanguages(page.languages);
     setTags(page.tags);
@@ -423,7 +607,7 @@ function Editor({
     );
     currentURL = location.href;
     setNotice("Version " + page.version + " published.");
-    setCatalog(await api<Catalog>("pages"));
+    setCatalog(await loadCatalog());
   }
   async function preview() {
     const html =
@@ -445,7 +629,14 @@ function Editor({
       inert={opening}
       aria-busy={opening}
       onClick={(event) => {
-        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (
+          event.button ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
         const link = (event.target as Element).closest<HTMLAnchorElement>(
           ".library a[href]:not([target])",
         );
@@ -464,7 +655,6 @@ function Editor({
             <strong>{initial ? title || slug : "New page"}</strong>
           </div>
           <div className="actions">
-
             <button
               onClick={() => run(preview)}
               disabled={busy || !draft.source}
@@ -520,7 +710,7 @@ function Editor({
               id="title"
               placeholder="Defaults to the page path"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => edit({ title: e.target.value })}
             />
             <div className="paper">
               <div className="row">
@@ -568,59 +758,26 @@ function Editor({
                 <Languages />
                 Language
               </h2>
-              {!initial ? (
-                <>
-                  <Input
-                    aria-label="Language code"
-                    placeholder="en"
-                    value={language}
-                    onChange={(e) => setLanguage(e.target.value)}
-                  />
-                  <small>Optional language code, e.g. en or pt-BR.</small>
-                </>
-              ) : (
-                <>
-                  <div className="chips">
-                    {[...new Set([...languages, ...Object.keys(drafts)])].map(
-                      (lang) => (
-                        <button
-                          key={lang}
-                          aria-pressed={lang === language}
-                          onClick={() => run(() => switchTo(lang))}
-                        >
-                          {lang}
-                          {drafts[lang]?.dirty && " •"}
-                        </button>
-                      ),
-                    )}
-                  </div>
-                  {adding ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        run(() => switchTo(code.trim().toLowerCase()));
-                      }}
-                    >
-                      <Input
-                        required
-                        autoFocus
-                        aria-label="Translation language"
-                        placeholder="e.g. ru"
-                        pattern="[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*"
-                        value={code}
-                        onChange={(e) => setCode(e.target.value)}
-                      />
-                      <button aria-label="Open translation">
-                        <Check />
-                      </button>
-                    </form>
-                  ) : (
-                    <button className="link" onClick={() => setAdding(true)}>
-                      <Plus />
-                      Add translation
-                    </button>
-                  )}
-                </>
+              <select
+                aria-label="Page language"
+                value={language}
+                disabled={busy}
+                onChange={(e) => {
+                  const code = e.target.value;
+                  if (initial) void run(() => switchTo(code));
+                  else setLanguage(code);
+                }}
+              >
+                {site.languages.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.name} ({l.code}){!l.enabled && " · Disabled"}
+                    {initial && !languages.includes(l.code) && " · New"}
+                    {drafts[l.code]?.dirty && " •"}
+                  </option>
+                ))}
+              </select>
+              {initial && !languages.includes(language) && (
+                <small>Publish to add this translation.</small>
               )}
             </section>
             <section>
@@ -633,25 +790,36 @@ function Editor({
                 aria-label="Search tags"
                 placeholder="Search tags"
                 value={tagQuery}
-                onChange={e => setTagQuery(e.target.value)}
+                onChange={(e) => setTagQuery(e.target.value)}
               />
-              <div className="tag-options" role="group" aria-label="Available tags">
-                {matches.map(name => (
+              <div
+                className="tag-options"
+                role="group"
+                aria-label="Available tags"
+              >
+                {matches.map((name) => (
                   <label key={name} className="tag-option">
                     <input
                       type="checkbox"
                       checked={tags.includes(name)}
-                      onChange={e => toggleTag(name, e.target.checked)}
+                      onChange={(e) => toggleTag(name, e.target.checked)}
                     />
                     {name}
                   </label>
                 ))}
-                {!matches.length && <small>{catalog.tags.length
-                  ? "No matching tags."
-                  : "Create tags in Manage tags first."}</small>}
+                {!matches.length && (
+                  <small>
+                    {catalog.tags.length
+                      ? "No matching tags."
+                      : "Create tags in Manage tags first."}
+                  </small>
+                )}
               </div>
               <small>
-                {initial ? "Changes save immediately." : "Saved on first publish."} Shared by all translations.
+                {initial
+                  ? "Changes save immediately."
+                  : "Saved on first publish."}{" "}
+                Shared by all translations.
               </small>
             </section>
             {initial && (
@@ -742,10 +910,24 @@ async function loadEditor(url: URL) {
   const language = url.searchParams.get("language") ?? "";
   const version = Number(url.searchParams.get("version"));
   const [site, initial, revision] = await Promise.all([
-    api<Catalog>("pages"),
+    loadCatalog(),
     slug ? readPage(slug, language) : undefined,
     slug && version ? readPage(slug, language, version) : undefined,
   ]);
+  const target = url.searchParams.get("translate");
+  if (
+    initial &&
+    !language &&
+    !version &&
+    target &&
+    site.languages.some((l) => l.code === target)
+  ) {
+    // A translation may have been published since the list was opened.
+    if (initial.languages.includes(target)) {
+      return { site, initial: await readPage(slug, target) };
+    }
+    return { site, initial, translation: target };
+  }
   return { site, initial, revision };
 }
 
@@ -766,7 +948,8 @@ function showEditor(data: Awaited<ReturnType<typeof loadEditor>>) {
   currentURL = location.href;
   entry = history.state;
   root.dataset.slug = data.initial?.slug ?? "";
-  document.title = (data.initial?.title || data.initial?.slug || "New page") + " · Pages";
+  document.title =
+    (data.initial?.title || data.initial?.slug || "New page") + " · Pages";
   app.render(
     <Editor key={navigationId} {...data} limit={Number(root.dataset.limit)} />,
   );
@@ -774,8 +957,30 @@ function showEditor(data: Awaited<ReturnType<typeof loadEditor>>) {
 
 async function start() {
   const url = new URL(currentURL);
-  if (url.pathname === "/manage" && url.searchParams.get("section") === "tags") {
-    const [site, tags] = await Promise.all([api<Catalog>("pages"), api<TagDetail[]>("tags")]);
+  if (
+    url.pathname === "/manage" &&
+    url.searchParams.get("section") === "languages"
+  ) {
+    const site = await loadCatalog();
+    document.title = "Languages · Pages";
+    app.render(
+      <div className="workspace">
+        <Library catalog={site} current="" />
+        <main className="tag-manager">
+          <LanguageManager site={site}>
+            <ThemeButton />
+          </LanguageManager>
+        </main>
+      </div>,
+    );
+  } else if (
+    url.pathname === "/manage" &&
+    url.searchParams.get("section") === "tags"
+  ) {
+    const [site, tags] = await Promise.all([
+      loadCatalog(),
+      api<TagDetail[]>("tags"),
+    ]);
     document.title = "Tags · Pages";
     app.render(<TagManager site={site} initial={tags} />);
   } else {
@@ -785,5 +990,6 @@ async function start() {
 
 start().catch((error) => {
   console.error(error);
-  root.innerHTML = '<p role="alert">Could not load the editor. <a href="">Retry</a></p>';
+  root.innerHTML =
+    '<p role="alert">Could not load the editor. <a href="">Retry</a></p>';
 });
