@@ -19,26 +19,28 @@ var manageHTML string
 var manageTemplate = template.Must(template.New("manage").Parse(manageHTML))
 
 type editor struct {
-	Pages    []string
-	Versions []db.ListVersionsRow
-	Slug     string
-	Source   string
-	Format   string
-	Error    string
-	Version  int64
-	History  bool
-	New      bool
-	Created  bool
-	Updated  bool
+	SourceLimit int
+	Pages       []string
+	Versions    []db.ListVersionsRow
+	Slug        string
+	Source      string
+	Format      string
+	Error       string
+	Version     int64
+	History     bool
+	New         bool
+	Created     bool
+	Updated     bool
 }
 
 func (a app) render(w http.ResponseWriter, r *http.Request, status int, view editor) {
-	pages, err := a.db.ListPages(r.Context())
+	slugs, err := a.db.ListPages(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	view.Pages = pages
+	view.SourceLimit = pages.MaxSourceSize
+	view.Pages = slugs
 	var body bytes.Buffer
 	if err := manageTemplate.Execute(&body, view); err != nil {
 		internalError(w, err)
@@ -46,7 +48,7 @@ func (a app) render(w http.ResponseWriter, r *http.Request, status int, view edi
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.WriteHeader(status)
 	_, _ = body.WriteTo(w)
 }

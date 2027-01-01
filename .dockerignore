@@ -6,6 +6,14 @@
 !db/
 !db/**
 !llm-cost-calculator.html
-!markdown.html
 !internal/
 !internal/**
+!*.templ
+!web/
+!web/package*.json
+!web/tsconfig.json
+!web/vite.config.ts
+!web/src/
+!web/src/**
+web/node_modules/
+web/dist/

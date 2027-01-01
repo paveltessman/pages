@@ -20,7 +20,7 @@ func (a app) hosted(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	if version.Format == "markdown" {
-		serveMarkdown(w, r.PathValue("slug"), version.Source)
+		serveMarkdown(r.Context(), w, r.PathValue("slug"), version.Source)
 		return
 	}
 	_, _ = io.WriteString(w, version.Source)

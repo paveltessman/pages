@@ -1,18 +1,11 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}}</title>
-<style>
 :root { color-scheme: light dark; }
 body {
   margin: auto; max-width: 52rem; padding: 1.25rem clamp(1rem, 5vw, 3rem) 5rem;
-  font: 1rem/1.65 system-ui, sans-serif; overflow-wrap: anywhere;
+  font: 1rem/1.65 var(--font-sans); overflow-wrap: anywhere;
   color: light-dark(#202934, #e6edf3); background: light-dark(white, #0d1117);
   --line: light-dark(#d5dce3, #363e49);
   --panel: light-dark(#f5f7fa, #171e27);
-  --muted: light-dark(#536170, #a5b1bf);
+  --muted: light-dark(var(--color-muted), #a5b1bf);
 }
 header:not([hidden]) { display: flex; justify-content: flex-end; gap: .5rem; margin-bottom: 2rem; }
 button { font: 500 .875rem system-ui; color: inherit; background: transparent; padding: .5rem .85rem;
@@ -40,24 +33,3 @@ th,tr:nth-child(even) { background: var(--panel); }
   h1,h2,h3,h4,h5,h6 { break-after: avoid; }
   tr,img { break-inside: avoid; }
 }
-</style>
-</head>
-<body>
-<header hidden>
-<button id="theme" type="button">Dark mode</button>
-<button id="print" type="button">Print</button>
-</header>
-<main>{{.Article}}</main>
-<script nonce="{{.Nonce}}">
-const theme = document.querySelector('#theme');
-function setDark(dark) {
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-  theme.textContent = dark ? 'Light mode' : 'Dark mode';
-}
-setDark(matchMedia('(prefers-color-scheme: dark)').matches);
-theme.onclick = () => setDark(document.documentElement.style.colorScheme !== 'dark');
-document.querySelector('#print').onclick = () => window.print();
-document.querySelector('header').hidden = false;
-</script>
-</body>
-</html>

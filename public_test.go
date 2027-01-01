@@ -42,3 +42,29 @@ func TestMarkdown(t *testing.T) {
 		t.Fatal("lost original Markdown")
 	}
 }
+
+func TestEmbeddedAssets(t *testing.T) {
+	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	for path, kind := range map[string]string{
+		"/assets/reader.js":         "text/javascript",
+		"/manage/assets/manage.js":  "text/javascript",
+		"/manage/assets/styles.css": "text/css",
+	} {
+		w := a.request("GET", path, nil, "")
+		a.checkStatus(w, 200)
+		if !strings.HasPrefix(w.Header().Get("Content-Type"), kind) || w.Body.Len() == 0 || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("unexpected asset response for %s", path)
+		}
+	}
+	a.checkStatus(a.request("GET", "/assets/manage.js", nil, ""), 404)
+	a.checkStatus(a.request("POST", "/manage", url.Values{"slug": {"notes"}, "format": {"markdown"}, "source": {"# Test"}}, ""), 303)
+	doc := a.request("GET", "/hosted/notes", nil, "")
+	a.checkStatus(doc, 200)
+	csp := doc.Header().Get("Content-Security-Policy")
+	_, after, found := strings.Cut(csp, "'nonce-")
+	nonce, _, _ := strings.Cut(after, "'")
+	html := doc.Body.String()
+	if !found || nonce == "" || !strings.Contains(html, `nonce="`+nonce+`"`) || !strings.Contains(html, `src="/assets/reader.js"`) || strings.Contains(html, "/manage/assets/") {
+		t.Fatal("reader must load only the nonce-authorized public script")
+	}
+}

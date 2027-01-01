@@ -4,7 +4,9 @@ Publish a Markdown document or self-contained HTML page at a stable URL and keep
 
 ## Run locally
 
-Requires Go 1.27.1 or later.
+Requires Go 1.27.1 or later, Node.js 24 LTS with npm, and Make.
+The first run installs the locked frontend dependencies. Node is only needed
+during development and builds.
 
 ```sh
 make run
@@ -86,9 +88,22 @@ storage, and form submissions are unavailable in hosted documents.
 
 ## Develop
 
-Run `make test` for Go tests or `make check` for tests, module tidiness, vet and
-linting. Install `golangci-lint` v2.13.2 on your PATH to match CI.
+Run `make build` for the standalone Go binary or `make run` to start the
+server. Both run TypeScript checks and Vite first. To override server defaults,
+use `make run ARGS="-addr 127.0.0.1:8081 -db dev.sqlite"`.
 
-After editing queries or migrations in `db/`, run `make generate` with sqlc v1.31.1.
-Use `make help` to list targets. To override server defaults, pass flags with
-`make run ARGS="-addr 127.0.0.1:8081 -db dev.sqlite"`.
+- `make frontend` builds the files embedded by Go. Run it before using Go
+  commands directly on a fresh checkout and after editing frontend sources.
+  Restart the binary to pick up changes.
+- `make generate` regenerates sqlc bindings and templ components. Install sqlc
+  v1.31.1 on your PATH. Make runs the pinned templ generator through Go.
+  Commit generated Go files alongside query, migration and template changes.
+- `make test` builds the frontend and runs Go tests. `make check` also verifies
+  module tidiness, runs vet, builds the binary and runs golangci-lint.
+  Install golangci-lint v2.13.2 to match CI.
+
+The Markdown reader uses `markdown.templ` with the small TypeScript entry in
+`web/src/reader.ts`. The current form editor mounts a React source size
+indicator from `web/src/manage.tsx`. Shared Tailwind styles in
+`web/src/styles.css` scan the root templ files and React sources. The
+[management API](docs/management-api.md) supports the next editor features.

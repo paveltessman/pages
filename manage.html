@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .New}}New page{{else}}{{.Slug}}{{end}} · Pages</title>
+<link rel="stylesheet" href="/manage/assets/styles.css">
+<script type="module" src="/manage/assets/manage.js"></script>
 <style>
 :root { color-scheme: light; font-family: system-ui, sans-serif; color: #24292f; background: #f7f8fa; }
 * { box-sizing: border-box; }
@@ -74,6 +76,7 @@ button { margin-top: 1rem; }
 <label for="source">Source</label>
 <textarea id="source" name="source" spellcheck="false" required>
 {{.Source}}</textarea>
+<div id="source-size" data-limit="{{.SourceLimit}}"></div>
 <button type="submit">{{if .New}}Publish page{{else}}Publish new version{{end}}</button>
 </form>
 {{end}}

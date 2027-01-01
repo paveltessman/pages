@@ -5,3 +5,6 @@
 /pages.db
 /pages.db-shm
 /pages.db-wal
+
+/web/dist/
+/web/node_modules/
