@@ -78,6 +78,8 @@ func TestPublicSite(t *testing.T) {
 		return w.Body.String()
 	}
 	get("/", 200)
+	a.api("POST", "tags", `{"name":"A & B"}`, 201, nil)
+	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
 	a.api("POST", "pages", `{"slug":"hello","tags":["A & B","blog"],"format":"markdown","language":"en","source":"# Welcome"}`, 201, nil)
 	a.api("POST", "pages/hello/versions", `{"format":"html","language":"ru","source":"<script>window.secret=42</script>"}`, 201, nil)
 	for _, path := range []string{"/", "/tags?tag=blog", "/tags?tag=A+%26+B"} {
@@ -112,6 +114,7 @@ func TestPublicSite(t *testing.T) {
 
 func TestPageTitle(t *testing.T) {
 	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
 	a.api("POST", "pages", `{"slug":"notes","title":"  Field & Forest  ","format":"markdown","source":"Hello","tags":["blog"]}`, 201, nil)
 	a.api("POST", "pages/notes/versions", `{"language":"fr","format":"html","source":"Bonjour"}`, 201, nil)
 	a.api("POST", "pages", `{"slug":"untitled","title":"  ","format":"html","source":"Hello"}`, 201, nil)

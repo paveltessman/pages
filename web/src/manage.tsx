@@ -43,6 +43,9 @@ function Library({ catalog, current }: { catalog: Catalog; current: string }) {
         <Plus />
         New page
       </a>
+      <a className="button" href="/manage?section=tags" target="_self">
+        <Tag />Manage tags
+      </a>
       <label className="search">
         <Search />
         <Input
@@ -79,6 +82,121 @@ function Library({ catalog, current }: { catalog: Catalog; current: string }) {
         <ArrowUpRight />
       </a>
     </aside>
+  );
+}
+
+function ThemeButton() {
+  return (
+    <button id="theme" type="button">
+      <span>Dark mode</span>
+      <span>Light mode</span>
+    </button>
+  );
+}
+
+type TagDetail = { id: string; name: string; description: string; hidden: boolean };
+
+function TagManager({ site, initial }: { site: Catalog; initial: TagDetail[] }) {
+  const [tags, setTags] = useState(initial);
+  const [editing, setEditing] = useState<TagDetail>();
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  function open(tag?: TagDetail) {
+    setEditing(tag);
+    setError("");
+    dialog.current?.showModal();
+  }
+
+  async function save(form: HTMLFormElement) {
+    setSaving(true);
+    setError("");
+    try {
+      const fields = new FormData(form);
+      const saved = await api<TagDetail>(
+        editing ? "tags/" + editing.id : "tags",
+        { name: fields.get("name"), description: fields.get("description"), hidden: !fields.has("visible") },
+        editing ? "PUT" : "POST",
+      );
+      setTags([...tags.filter(t => t.id !== saved.id), saved].sort(
+        (a, b) => a.name.localeCompare(b.name),
+      ));
+      dialog.current?.close();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(tag: TagDetail) {
+    if (!confirm('Permanently delete "' + tag.name + '" and detach it from every page? This cannot be undone.')) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api("tags/" + tag.id, {}, "DELETE");
+      setTags(tags.filter(t => t.id !== tag.id));
+      dialog.current?.close();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="workspace">
+      <Library catalog={site} current="" />
+      <main className="tag-manager">
+        <div className="toolbar row">
+          <h1>Tags</h1>
+          <div className="actions">
+            <button className="primary" onClick={() => open()}><Plus />New tag</button>
+            <ThemeButton />
+          </div>
+        </div>
+        {!tags.length && <p>No tags yet. Choose New tag to create one.</p>}
+        {tags.map(tag => (
+          <section key={tag.id}>
+            <div className="row">
+              <a href={"/tags?tag=" + encodeURIComponent(tag.name)}>{tag.name} <ArrowUpRight /></a>
+              <div className="actions">
+                {tag.hidden && <small>Hidden from navigation</small>}
+                <button onClick={() => open(tag)}>Edit</button>
+              </div>
+            </div>
+            {tag.description && <p>{tag.description}</p>}
+          </section>
+        ))}
+        <dialog ref={dialog} aria-labelledby="tag-title" onCancel={e => {
+          if (saving) e.preventDefault();
+        }} onClose={() => dialog.current?.querySelector("form")?.reset()}>
+          <form key={editing?.id ?? "new"} onSubmit={e => {
+            e.preventDefault();
+            void save(e.currentTarget);
+          }}>
+            <h2 id="tag-title">{editing ? "Edit tag" : "New tag"}</h2>
+            <label>Name<Input name="name" required defaultValue={editing?.name} /></label>
+            <label>Description<textarea name="description" defaultValue={editing?.description} /></label>
+            <label className="tag-option">
+              <input type="checkbox" name="visible" defaultChecked={!editing?.hidden} />
+              Show in public navigation
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <div className="actions">
+              {editing && (
+                <button className="delete-tag" type="button" disabled={saving} onClick={() => remove(editing)}>
+                  Delete tag
+                </button>
+              )}
+              <button type="button" disabled={saving} onClick={() => dialog.current?.close()}>Cancel</button>
+              <button className="primary" disabled={saving}>{editing ? "Save changes" : "Create tag"}</button>
+            </div>
+          </form>
+        </dialog>
+      </main>
+    </div>
   );
 }
 
@@ -151,9 +269,11 @@ function Editor({
   const [drafts, setDrafts] = useState<Record<string, Draft>>(
     initial ? { [language]: { ...initial, page: initial } } : { "": empty },
   );
-  const catalogTags = useRef(initial?.tags ?? []);
   const [tags, setTags] = useState(initial?.tags ?? []);
-  const [tag, setTag] = useState("");
+  const [tagQuery, setTagQuery] = useState("");
+  const matches = catalog.tags.filter(name =>
+    name.toLowerCase().includes(tagQuery.trim().toLowerCase()),
+  );
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -167,9 +287,7 @@ function Editor({
   const key = initial ? language : "";
   const draft = drafts[key];
   const bytes = size(draft.source);
-  const tagsChanged =
-    tag.trim() !== "" ||
-    JSON.stringify(tags) !== JSON.stringify(catalogTags.current);
+  const tagsChanged = !initial && tags.length > 0;
   const titleChanged = title !== savedTitle.current;
   const dirty = Object.values(drafts).some((d) => d.dirty) || tagsChanged || titleChanged;
   const path = "/public/" + slug + "?language=" + encodeURIComponent(language);
@@ -239,11 +357,6 @@ function Editor({
     setNotice("");
     setDrafts({ ...drafts, [key]: { ...draft, ...changes, dirty: true } });
   }
-  function addTag(value: string) {
-    const next = value.trim();
-    if (next && !tags.includes(next)) setTags([...tags, next]);
-    setTag("");
-  }
   async function switchTo(lang: string) {
     if (!Object.hasOwn(drafts, lang)) {
       const page = languages.includes(lang)
@@ -264,15 +377,28 @@ function Editor({
     );
     currentURL = location.href;
   }
+  function toggleTag(name: string, assigned: boolean) {
+    setTags(assigned ? [...tags, name] : tags.filter(t => t !== name));
+    if (!initial) return;
+    void run(async () => {
+      try {
+        await api("pages/" + slug + "/tags", { tag: name, assigned }, "PUT");
+        setNotice("Tags updated.");
+      } catch (error) {
+        setTags(tags);
+        throw error;
+      }
+    });
+  }
+
   async function publish() {
-    const next = [...new Set([...tags, tag.trim()].filter(Boolean))];
     const payload = {
       slug,
       title: titleChanged ? title : undefined,
       language,
       format: draft.format,
       source: draft.source,
-      tags: tagsChanged ? next : undefined,
+      tags: tagsChanged ? tags : undefined,
     };
     await api(initial ? "pages/" + slug + "/versions" : "pages", payload);
     if (!initial) {
@@ -289,8 +415,7 @@ function Editor({
     document.title = (page.title || slug) + " · Pages";
     setLanguages(page.languages);
     setTags(page.tags);
-    setTag("");
-    catalogTags.current = page.tags;
+    setTagQuery("");
     window.history.replaceState(
       entry,
       "",
@@ -339,10 +464,7 @@ function Editor({
             <strong>{initial ? title || slug : "New page"}</strong>
           </div>
           <div className="actions">
-            <button id="theme" type="button">
-              <span>Dark mode</span>
-              <span>Light mode</span>
-            </button>
+
             <button
               onClick={() => run(preview)}
               disabled={busy || !draft.source}
@@ -358,6 +480,7 @@ function Editor({
               <Upload />
               {initial ? "Publish version" : "Publish page"}
             </button>
+            <ThemeButton />
           </div>
         </div>
         {error && <p role="alert">{error}</p>}
@@ -505,43 +628,31 @@ function Editor({
                 <Tag />
                 Tags
               </h2>
-              <div className="chips">
-                {tags.map((t) => (
-                  <button
-                    key={t}
-                    aria-label={"Remove " + t}
-                    onClick={() => setTags(tags.filter((x) => x !== t))}
-                  >
-                    {t}
-                    <X />
-                  </button>
+              <Input
+                type="search"
+                aria-label="Search tags"
+                placeholder="Search tags"
+                value={tagQuery}
+                onChange={e => setTagQuery(e.target.value)}
+              />
+              <div className="tag-options" role="group" aria-label="Available tags">
+                {matches.map(name => (
+                  <label key={name} className="tag-option">
+                    <input
+                      type="checkbox"
+                      checked={tags.includes(name)}
+                      onChange={e => toggleTag(name, e.target.checked)}
+                    />
+                    {name}
+                  </label>
                 ))}
+                {!matches.length && <small>{catalog.tags.length
+                  ? "No matching tags."
+                  : "Create tags in Manage tags first."}</small>}
               </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addTag(tag);
-                }}
-              >
-                <Input
-                  list="known"
-                  aria-label="Page tag"
-                  placeholder="Add a tag"
-                  value={tag}
-                  onChange={(e) => setTag(e.target.value)}
-                />
-                <datalist id="known">
-                  {catalog.tags
-                    .filter((t) => !tags.includes(t))
-                    .map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                </datalist>
-                <button aria-label="Add tag">
-                  <Plus />
-                </button>
-              </form>
-              <small>Shared by all translations.</small>
+              <small>
+                {initial ? "Changes save immediately." : "Saved on first publish."} Shared by all translations.
+              </small>
             </section>
             {initial && (
               <section>
@@ -661,7 +772,18 @@ function showEditor(data: Awaited<ReturnType<typeof loadEditor>>) {
   );
 }
 
-loadEditor(new URL(currentURL)).then(showEditor).catch((error) => {
+async function start() {
+  const url = new URL(currentURL);
+  if (url.pathname === "/manage" && url.searchParams.get("section") === "tags") {
+    const [site, tags] = await Promise.all([api<Catalog>("pages"), api<TagDetail[]>("tags")]);
+    document.title = "Tags · Pages";
+    app.render(<TagManager site={site} initial={tags} />);
+  } else {
+    showEditor(await loadEditor(url));
+  }
+}
+
+start().catch((error) => {
   console.error(error);
   root.innerHTML = '<p role="alert">Could not load the editor. <a href="">Retry</a></p>';
 });

@@ -10,8 +10,8 @@ import (
 )
 
 const addPageTag = `-- name: AddPageTag :execrows
-INSERT INTO page_tags (page_id, tag)
-SELECT id, ?1 FROM pages WHERE slug = ?2
+INSERT INTO tagged_pages (page_id, tag_id)
+SELECT pages.id, tags.id FROM pages JOIN tags ON tags.name = ?1 WHERE slug = ?2
 ON CONFLICT DO NOTHING
 `
 
@@ -29,7 +29,7 @@ func (q *Queries) AddPageTag(ctx context.Context, arg AddPageTagParams) (int64, 
 }
 
 const clearPageTags = `-- name: ClearPageTags :exec
-DELETE FROM page_tags WHERE page_id = (SELECT id FROM pages WHERE slug = ?)
+DELETE FROM tagged_pages WHERE page_id = (SELECT id FROM pages WHERE slug = ?)
 `
 
 func (q *Queries) ClearPageTags(ctx context.Context, slug string) error {
@@ -53,6 +53,56 @@ func (q *Queries) CreatePage(ctx context.Context, arg CreatePageParams) (string,
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const createTag = `-- name: CreateTag :one
+INSERT INTO tags (name, description, hidden) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING RETURNING id, name, description, hidden
+`
+
+type CreateTagParams struct {
+	Name        string
+	Description string
+	Hidden      bool
+}
+
+func (q *Queries) CreateTag(ctx context.Context, arg CreateTagParams) (Tag, error) {
+	row := q.db.QueryRowContext(ctx, createTag, arg.Name, arg.Description, arg.Hidden)
+	var i Tag
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Hidden,
+	)
+	return i, err
+}
+
+const deleteTag = `-- name: DeleteTag :execrows
+DELETE FROM tags WHERE id = ?
+`
+
+func (q *Queries) DeleteTag(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTag, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const getTag = `-- name: GetTag :one
+SELECT id, name, description, hidden FROM tags WHERE name = ?
+`
+
+func (q *Queries) GetTag(ctx context.Context, name string) (Tag, error) {
+	row := q.db.QueryRowContext(ctx, getTag, name)
+	var i Tag
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Hidden,
+	)
+	return i, err
 }
 
 const getVersion = `-- name: GetVersion :one
@@ -154,8 +204,8 @@ func (q *Queries) ListLanguages(ctx context.Context, slug string) ([]string, err
 }
 
 const listPageTags = `-- name: ListPageTags :many
-SELECT tag FROM page_tags JOIN pages ON pages.id = page_tags.page_id
-WHERE slug = ? ORDER BY tag
+SELECT name FROM tagged_pages JOIN pages ON pages.id = page_id JOIN tags ON tags.id = tag_id
+WHERE slug = ? ORDER BY name
 `
 
 func (q *Queries) ListPageTags(ctx context.Context, slug string) ([]string, error) {
@@ -166,11 +216,11 @@ func (q *Queries) ListPageTags(ctx context.Context, slug string) ([]string, erro
 	defer rows.Close()
 	var items []string
 	for rows.Next() {
-		var tag string
-		if err := rows.Scan(&tag); err != nil {
+		var name string
+		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		items = append(items, tag)
+		items = append(items, name)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -183,7 +233,7 @@ func (q *Queries) ListPageTags(ctx context.Context, slug string) ([]string, erro
 
 const listPages = `-- name: ListPages :many
 SELECT slug, title FROM pages
-WHERE CAST(?1 AS TEXT) = '' OR id IN (SELECT page_id FROM page_tags WHERE tag = ?1)
+WHERE CAST(?1 AS TEXT) = '' OR id IN (SELECT page_id FROM tagged_pages JOIN tags ON tags.id = tag_id WHERE name = ?1)
 ORDER BY slug
 `
 
@@ -215,8 +265,40 @@ func (q *Queries) ListPages(ctx context.Context, tag string) ([]ListPagesRow, er
 	return items, nil
 }
 
+const listTagDetails = `-- name: ListTagDetails :many
+SELECT id, name, description, hidden FROM tags ORDER BY name
+`
+
+func (q *Queries) ListTagDetails(ctx context.Context) ([]Tag, error) {
+	rows, err := q.db.QueryContext(ctx, listTagDetails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Tag
+	for rows.Next() {
+		var i Tag
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Hidden,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTags = `-- name: ListTags :many
-SELECT DISTINCT tag FROM page_tags ORDER BY tag
+SELECT name FROM tags ORDER BY name
 `
 
 func (q *Queries) ListTags(ctx context.Context) ([]string, error) {
@@ -227,11 +309,11 @@ func (q *Queries) ListTags(ctx context.Context) ([]string, error) {
 	defer rows.Close()
 	var items []string
 	for rows.Next() {
-		var tag string
-		if err := rows.Scan(&tag); err != nil {
+		var name string
+		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		items = append(items, tag)
+		items = append(items, name)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -283,6 +365,33 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]L
 	return items, nil
 }
 
+const listVisibleTags = `-- name: ListVisibleTags :many
+SELECT name FROM tags WHERE NOT hidden ORDER BY name
+`
+
+func (q *Queries) ListVisibleTags(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listVisibleTags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mainPage = `-- name: MainPage :one
 SELECT slug FROM pages JOIN site_settings ON pages.id = site_settings.main_page_id
 `
@@ -292,6 +401,17 @@ func (q *Queries) MainPage(ctx context.Context) (string, error) {
 	var slug string
 	err := row.Scan(&slug)
 	return slug, err
+}
+
+const pageID = `-- name: PageID :one
+SELECT id FROM pages WHERE slug = ?
+`
+
+func (q *Queries) PageID(ctx context.Context, slug string) (string, error) {
+	row := q.db.QueryRowContext(ctx, pageID, slug)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const publishVersion = `-- name: PublishVersion :execrows
@@ -318,6 +438,25 @@ func (q *Queries) PublishVersion(ctx context.Context, arg PublishVersionParams) 
 		arg.Format,
 		arg.Slug,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const removePageTag = `-- name: RemovePageTag :execrows
+DELETE FROM tagged_pages
+WHERE page_id = (SELECT id FROM pages WHERE slug = ?1)
+  AND tag_id = (SELECT id FROM tags WHERE name = ?2)
+`
+
+type RemovePageTagParams struct {
+	Slug string
+	Tag  string
+}
+
+func (q *Queries) RemovePageTag(ctx context.Context, arg RemovePageTagParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, removePageTag, arg.Slug, arg.Tag)
 	if err != nil {
 		return 0, err
 	}
@@ -351,4 +490,48 @@ type SetPageTitleParams struct {
 func (q *Queries) SetPageTitle(ctx context.Context, arg SetPageTitleParams) error {
 	_, err := q.db.ExecContext(ctx, setPageTitle, arg.Title, arg.Slug)
 	return err
+}
+
+const tagByID = `-- name: TagByID :one
+SELECT id, name, description, hidden FROM tags WHERE id = ?
+`
+
+func (q *Queries) TagByID(ctx context.Context, id string) (Tag, error) {
+	row := q.db.QueryRowContext(ctx, tagByID, id)
+	var i Tag
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Hidden,
+	)
+	return i, err
+}
+
+const updateTag = `-- name: UpdateTag :one
+UPDATE OR IGNORE tags SET name = ?, description = ?, hidden = ? WHERE id = ? RETURNING id, name, description, hidden
+`
+
+type UpdateTagParams struct {
+	Name        string
+	Description string
+	Hidden      bool
+	ID          string
+}
+
+func (q *Queries) UpdateTag(ctx context.Context, arg UpdateTagParams) (Tag, error) {
+	row := q.db.QueryRowContext(ctx, updateTag,
+		arg.Name,
+		arg.Description,
+		arg.Hidden,
+		arg.ID,
+	)
+	var i Tag
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Hidden,
+	)
+	return i, err
 }

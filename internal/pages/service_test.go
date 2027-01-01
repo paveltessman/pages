@@ -42,6 +42,11 @@ func TestSitePublishing(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 	s, q := New(conn), db.New(conn)
+	for _, name := range []string{"blog", "news"} {
+		if _, err := q.CreateTag(ctx, db.CreateTagParams{Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	input := PublishInput{Slug: "post", Source: "First", Format: "markdown", Language: "en", Tags: []string{"blog", "news", "blog"}}
 	if err := s.Create(ctx, input); err != nil {
 		t.Fatal(err)
@@ -86,7 +91,7 @@ func TestSitePublishing(t *testing.T) {
 	if err := s.Publish(ctx, input); err != nil {
 		t.Fatal(err)
 	}
-	if tags, err := q.ListTags(ctx); err != nil || len(tags) != 0 {
+	if tags, err := q.ListTags(ctx); err != nil || !slices.Equal(tags, []string{"blog", "news"}) {
 		t.Fatalf("clear: %v %v", tags, err)
 	}
 	if err := s.Create(ctx, PublishInput{Slug: "welcome", Format: "html", Source: "Hi"}); err != nil {

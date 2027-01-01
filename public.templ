@@ -39,6 +39,9 @@ templ publicDocument(page reader, nonce string) {
 			if page.Slug=="" {
 				<main class="index">
 					<h1>{ page.Title }</h1>
+                    if page.Description != "" {
+                        <p class="tag-description">{ page.Description }</p>
+                    }
 					for _, entry:=range page.Pages {
 						<a href={ "/public/" + entry.Slug }>{ cmp.Or(entry.Title, entry.Slug) }<span aria-hidden="true">↗</span></a>
 					}

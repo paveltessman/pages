@@ -24,9 +24,14 @@ For Markdown, choose **Markdown** under **Format**, paste the text, publish, and
 
 1. Choose a language code such as `en` on creation. Leaving it blank assigns
    `und` (undetermined), which is also the language of pages migrated from v1.
-2. Add tags in the editor. Publishing saves the page and its tags together.
-   A tag such as **blog** links to `/tags?tag=blog`. Removing its last
-   assignment removes the section from public navigation.
+2. Create tags in **Manage tags**. In the page editor, search and select
+   existing tags. Changes save immediately across translations without creating
+   a revision. New pages save their tags on first publish.
+   Each tag has a plain-text description above its page list. Renaming changes
+   the public URL and keeps assignments. Uncheck **Show in public navigation**
+   to hide a tag from the header. Anyone with the link can still open it.
+   **Delete tag** permanently removes the tag from all pages and leaves the
+   pages intact.
 3. Use **Add translation** to start a new language. For example, publishing
    `ru` on the calculator creates `/public/llm-cost-calculator?language=ru`.
    The original language stays at the plain URL. Language drafts are held

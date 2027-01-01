@@ -40,23 +40,44 @@ SELECT DISTINCT language FROM page_versions JOIN pages ON pages.id = page_versio
 WHERE slug = ? ORDER BY language;
 
 -- name: AddPageTag :execrows
-INSERT INTO page_tags (page_id, tag)
-SELECT id, sqlc.arg(tag) FROM pages WHERE slug = sqlc.arg(slug)
+INSERT INTO tagged_pages (page_id, tag_id)
+SELECT pages.id, tags.id FROM pages JOIN tags ON tags.name = sqlc.arg(tag) WHERE slug = sqlc.arg(slug)
 ON CONFLICT DO NOTHING;
 
 -- name: ClearPageTags :exec
-DELETE FROM page_tags WHERE page_id = (SELECT id FROM pages WHERE slug = ?);
+DELETE FROM tagged_pages WHERE page_id = (SELECT id FROM pages WHERE slug = ?);
 
 -- name: ListPageTags :many
-SELECT tag FROM page_tags JOIN pages ON pages.id = page_tags.page_id
-WHERE slug = ? ORDER BY tag;
+SELECT name FROM tagged_pages JOIN pages ON pages.id = page_id JOIN tags ON tags.id = tag_id
+WHERE slug = ? ORDER BY name;
+
+-- name: DeleteTag :execrows
+DELETE FROM tags WHERE id = ?;
+
+-- name: ListVisibleTags :many
+SELECT name FROM tags WHERE NOT hidden ORDER BY name;
+
+-- name: CreateTag :one
+INSERT INTO tags (name, description, hidden) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING RETURNING *;
+
+-- name: UpdateTag :one
+UPDATE OR IGNORE tags SET name = ?, description = ?, hidden = ? WHERE id = ? RETURNING *;
+
+-- name: TagByID :one
+SELECT * FROM tags WHERE id = ?;
+
+-- name: GetTag :one
+SELECT * FROM tags WHERE name = ?;
+
+-- name: ListTagDetails :many
+SELECT * FROM tags ORDER BY name;
 
 -- name: ListTags :many
-SELECT DISTINCT tag FROM page_tags ORDER BY tag;
+SELECT name FROM tags ORDER BY name;
 
 -- name: ListPages :many
 SELECT slug, title FROM pages
-WHERE CAST(sqlc.arg(tag) AS TEXT) = '' OR id IN (SELECT page_id FROM page_tags WHERE tag = sqlc.arg(tag))
+WHERE CAST(sqlc.arg(tag) AS TEXT) = '' OR id IN (SELECT page_id FROM tagged_pages JOIN tags ON tags.id = tag_id WHERE name = sqlc.arg(tag))
 ORDER BY slug;
 
 -- name: SetMainPage :execrows
@@ -67,3 +88,11 @@ ON CONFLICT (id) DO UPDATE SET main_page_id = excluded.main_page_id;
 
 -- name: MainPage :one
 SELECT slug FROM pages JOIN site_settings ON pages.id = site_settings.main_page_id;
+
+-- name: RemovePageTag :execrows
+DELETE FROM tagged_pages
+WHERE page_id = (SELECT id FROM pages WHERE slug = sqlc.arg(slug))
+  AND tag_id = (SELECT id FROM tags WHERE name = sqlc.arg(tag));
+
+-- name: PageID :one
+SELECT id FROM pages WHERE slug = ?;

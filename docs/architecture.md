@@ -102,10 +102,12 @@ codes. Omitting the language when reading or updating selects the page's default
 On creation, the first language becomes the default. Existing pages and new pages
 created without a language use `und` (undetermined) because v1 recorded no language.
 
-Tags belong to the page and are case-sensitive. Publishing with a nil tag slice
+Tags have UUIDs, case-sensitive names, descriptions and a visibility flag.
+Editors select existing tags by name. Assignments use UUIDs and span all translations. Publishing with a nil tag slice
 preserves the current assignments. A supplied list replaces them in the same
 transaction as the revision, and an empty list clears them. The public tag list
-comes from assigned tags. Changing the main page updates a singleton reference
+includes all visible tags, even those without pages. Deleting a tag cascades
+to its assignments. Changing the main page updates a singleton reference
 to a published page. It starts unset, and the query returns `sql.ErrNoRows`.
 
 The React editor uses the [management API](management-api.md) for translations,

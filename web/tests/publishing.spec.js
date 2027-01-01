@@ -7,11 +7,23 @@ test("publish a multilingual site and isolate HTML", async ({
   baseURL,
 }) => {
   const button = (name) => page.getByRole("button", { name, exact: true });
+  for (const name of ["News & notes", "Articles"]) {
+    await page.request.post("/manage/api/tags", { data: { name } });
+  }
   await page.goto("/manage");
   await page.locator("#editor #slug").fill("hello");
   await page.getByLabel("Language code").fill("en");
-  await page.getByLabel("Page tag").fill("News & notes");
-  await button("Add tag").click();
+  await page.getByLabel("Search tags").fill("NEWS");
+  const news = page.getByRole("checkbox", { name: "News & notes" });
+  await news.check();
+  await expect(page.getByText("News & notes", { exact: true })).toHaveCount(1);
+  await news.uncheck();
+  await expect(news).not.toBeChecked();
+  await news.check();
+  await page.getByLabel("Search tags").fill("Art");
+  await page.getByRole("checkbox", { name: "Articles" }).check();
+  await page.getByLabel("Search tags").fill("Uncreated tag");
+  await expect(page.getByText("No matching tags.")).toBeVisible();
   await page.locator("#source").fill("# Hello");
   await button("Preview").click();
   await page.frameLocator("iframe").locator("h1").waitFor();
@@ -99,7 +111,7 @@ test("theme follows the system until changed and syncs across pages", async ({
   await expect(source).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(newPage).toHaveCSS("background-color", "rgb(0, 0, 0)");
   await expect(publish).toHaveCSS("background-color", "rgb(0, 0, 0)");
-  await expect(page.locator(".actions #theme + button")).toHaveText("Preview");
+  await expect(page.locator(".toolbar .actions > :last-child")).toHaveId("theme");
   await expect(page.locator("#theme span:visible")).toHaveCSS(
     "mask-image",
     /svg/,
@@ -189,7 +201,7 @@ test("find published pages by title or slug", async ({ page, request }) => {
     expect(response.status()).toBe(201);
   }
   await page.goto("/manage");
-  const search = page.getByRole("searchbox");
+  const search = page.getByRole("searchbox", { name: "Find a page" });
   const links = page.getByRole("navigation", { name: "Published pages" }).locator("a");
   await expect(links.filter({ hasText: "no-title" })).toBeVisible();
   for (const query of ["  fIeLd  ", "TRAIL"]) {
@@ -199,4 +211,70 @@ test("find published pages by title or slug", async ({ page, request }) => {
   }
   await search.fill("missing-page");
   await expect(page.getByText("No matching pages.")).toBeVisible();
+});
+
+test("create and edit a tag before assigning pages", async ({ page }) => {
+  await page.goto("/manage");
+  await page.getByText("Manage tags").click();
+  await page.locator("#theme").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "New tag" }).click();
+  const dialog = page.getByRole("dialog");
+  async function expectCompactDialog() {
+    const extraSpace = await dialog.evaluate(element => {
+      const buttons = element.querySelector(".actions");
+      return element.getBoundingClientRect().bottom
+        - buttons.getBoundingClientRect().bottom
+        - parseFloat(getComputedStyle(element).paddingBottom);
+    });
+    expect(extraSpace).toBeLessThan(2);
+  }
+  await expectCompactDialog();
+  await dialog.getByLabel("Name").fill("Travel");
+  await dialog.getByLabel("Description").fill("Trip reports");
+  await dialog.getByText("Create tag").click();
+  await page.locator("section").filter({ hasText: "Travel" }).getByText("Edit").click();
+  await expect(dialog.getByLabel("Description")).toHaveValue("Trip reports");
+  await expectCompactDialog();
+  await dialog.getByLabel("Name").fill("Field trips");
+  await dialog.getByLabel("Description").fill("Reports from the field");
+  await dialog.getByLabel("Show in public navigation").uncheck();
+  await dialog.getByText("Save changes").click();
+  await page.getByRole("link", { name: "Field trips" }).click();
+  await expect(page.locator("main")).toContainText("Reports from the field");
+  await expect(page.locator("header")).not.toContainText("Field trips");
+  await page.goto("/manage?section=tags");
+  await page.locator("section").filter({ hasText: "Field trips" }).getByText("Edit").click();
+  page.once("dialog", d => d.accept());
+  await dialog.getByText("Delete tag").click();
+  await expect(page.getByText("Field trips")).toHaveCount(0);
+});
+
+test("tag changes save independently of drafts and revisions", async ({ page }) => {
+  await page.request.post("/manage/api/tags", { data: { name: "Settings" } });
+  const path = "/manage/api/pages/tag-settings";
+  await page.request.post("/manage/api/pages", {
+    data: { slug: "tag-settings", format: "markdown", source: "Published" },
+  });
+  await page.goto("/manage/tag-settings");
+  const source = page.locator("#source");
+  await source.fill("Unpublished changes");
+  const option = page.getByRole("checkbox", { name: "Settings" });
+  for (const assigned of [true, false]) {
+    const saved = page.waitForResponse(r => r.url().endsWith(path + "/tags"));
+    await option.setChecked(assigned);
+    expect((await saved).ok()).toBe(true);
+    const current = await (await page.request.get(path)).json();
+    expect(current.tags).toEqual(assigned ? ["Settings"] : []);
+    expect(current.source).toBe("Published");
+    expect(current.versions).toHaveLength(1);
+    await expect(source).toHaveValue("Unpublished changes");
+  }
+  await page.route("**" + path + "/tags", route =>
+    route.fulfill({ status: 422, json: { error: "Tag unavailable" } }),
+  );
+  await option.click();
+  await expect(page.getByRole("alert")).toHaveText("Tag unavailable");
+  await expect(option).not.toBeChecked();
+  await expect(source).toHaveValue("Unpublished changes");
 });

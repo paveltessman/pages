@@ -11,11 +11,6 @@ type Page struct {
 	Title           string
 }
 
-type PageTag struct {
-	PageID string
-	Tag    string
-}
-
 type PageVersion struct {
 	PageID      string
 	Language    string
@@ -28,4 +23,16 @@ type PageVersion struct {
 type SiteSetting struct {
 	ID         int64
 	MainPageID string
+}
+
+type Tag struct {
+	ID          string
+	Name        string
+	Description string
+	Hidden      bool
+}
+
+type TaggedPage struct {
+	PageID string
+	TagID  string
 }

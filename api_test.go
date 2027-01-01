@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -40,6 +41,7 @@ func TestEditorAPI(t *testing.T) {
 	if catalog.Pages == nil || catalog.Tags == nil || catalog.Home != "" {
 		t.Fatalf("empty site: %+v", catalog)
 	}
+	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
 	const create = `{"slug":"api","title":"API guide","language":"en","format":"markdown","source":"# One","tags":["blog"]}`
 	a.api("POST", "pages", create, 201, nil)
 	a.api("POST", "pages", create, 409, nil)
@@ -116,5 +118,48 @@ func TestEditPageTitle(t *testing.T) {
 		if page.Title != change.want {
 			t.Fatalf("got title %q, want %q", page.Title, change.want)
 		}
+	}
+}
+
+func TestManageTags(t *testing.T) {
+	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	var tag tagDetail
+	a.api("POST", "tags", `{"name":" blog "}`, 201, &tag)
+	if tag.Name != "blog" || !regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$`).MatchString(tag.ID) {
+		t.Fatal(tag)
+	}
+	path := "tags/" + tag.ID
+	a.api("POST", "tags", `{"name":"blog"}`, 409, nil)
+	a.api("POST", "tags", `{"name":" "}`, 422, nil)
+	a.api("POST", "pages", `{"slug":"post","format":"markdown","source":"Hello","tags":["blog","notes"]}`, 422, nil)
+	a.api("POST", "tags", `{"name":"notes"}`, 201, nil)
+	a.api("POST", "pages", `{"slug":"post","format":"markdown","source":"Hello","tags":["blog","notes"]}`, 201, nil)
+	a.api("PUT", path, `{"name":"notes"}`, 409, nil)
+	a.api("PUT", path, `{"name":"news","description":"<stories>"}`, 200, nil)
+	var tags []tagDetail
+	a.api("GET", "tags", "", 200, &tags)
+	if len(tags) != 2 || tags[0] != (tagDetail{tag.ID, "news", "<stories>", false}) {
+		t.Fatal(tags)
+	}
+	a.checkStatus(a.request("GET", "/tags?tag=blog", nil, ""), 404)
+	w := a.request("GET", "/tags?tag=news", nil, "")
+	a.checkStatus(w, 200)
+	_, rest, ok := strings.Cut(w.Body.String(), "&lt;stories&gt;")
+	if !ok || !strings.Contains(rest, `href="/public/post"`) {
+		t.Fatal(w.Body.String())
+	}
+	a.api("PUT", path, `{"name":"news","hidden":true}`, 200, nil)
+	w = a.request("GET", "/tags?tag=news", nil, "")
+	a.checkStatus(w, 200)
+	if strings.Contains(w.Body.String(), "href=\"/tags?tag=news\"") {
+		t.Fatal("hidden tag in navigation")
+	}
+	a.api("DELETE", path, "", 200, nil)
+	a.api("DELETE", path, "", 404, nil)
+	a.checkStatus(a.request("GET", "/tags?tag=news", nil, ""), 404)
+	var page editorPage
+	a.api("GET", "pages/post", "", 200, &page)
+	if strings.Join(page.Tags, ",") != "notes" {
+		t.Fatal(page.Tags)
 	}
 }

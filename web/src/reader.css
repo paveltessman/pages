@@ -51,3 +51,5 @@ th,tr:nth-child(even) { background: var(--panel); }
   .index a:hover { text-decoration: underline; }
   iframe { flex: 1; width: 100%; border: 0; background: var(--surface); }
 }
+.tag-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+#tools #theme { order: 1; }

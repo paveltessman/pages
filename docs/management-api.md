@@ -10,12 +10,19 @@ API responses use JSON with `Cache-Control: no-store`.
 
 | Method and path | Result |
 | --- | --- |
+| GET `/tags` | 200 with all tags sorted by name, e.g. `[{"id":"579a2b11-b17f-48eb-aabc-93881a7c7c34","name":"blog","description":"Updates","hidden":false}]`. |
+| POST `/tags` | Send `{"name":"blog","description":"Updates","hidden":false}`. Returns 201 with the created tag. |
+| PUT `/tags/{id}` | Replace name, description and hidden status by UUID. Returns 200 with the updated tag or 409 for a duplicate name. |
+| DELETE `/tags/{id}` | Permanently delete a tag by UUID and detach it from all pages. Returns 200 or 404. |
 | GET `/pages` | 200 with pages sorted by slug, sorted tags and the selected home slug, e.g. `{"pages":[{"slug":"notes","title":"Field notes"}],"tags":["blog"],"home":""}`. Empty home means unset. |
 | GET `/pages/{slug}` | 200 with editor data. Optional query parameters are `language` and `version`. |
 | POST `/pages` | Create a page and first revision. Returns 201 with `{"slug":"notes"}`. |
 | POST `/pages/{slug}/versions` | Publish a revision or add a translation. Returns 201 with the slug. |
+| PUT `/pages/{slug}/tags` | Send `{"tag":"blog","assigned":true}` to attach an existing tag or use `false` to detach it. Returns 200 with the assignment. Applies across translations without creating a revision. |
 | PUT `/home` | Send `{"slug":"notes"}`. Returns 200 with `{"home":"notes"}`. The root redirect changes immediately. |
 | POST `/preview` | Send `{"source":"# Notes"}`. Returns 200 with an `html` string rendered from Markdown without saving. |
+
+Hidden tags remain accessible by URL and available in the editor. Only public navigation filters them out.
 
 ## Publishing
 
@@ -37,7 +44,7 @@ the current tags, send the following body.
 ```
 
 Language defaults to `und` on creation and to the page's original language
-on later reads and writes. A tag array replaces tags across all languages.
+on later reads and writes. A tag array replaces tags across all languages. Use existing tag names only. Unknown names return 422 and cancel the entire publish operation.
 Send `[]` to clear them. Omission or `null` preserves them. Reload the page
 after publishing to retrieve its updated history.
 

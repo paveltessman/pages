@@ -79,9 +79,19 @@ func (s *Service) write(ctx context.Context, input PublishInput, create bool) er
 		if err := q.ClearPageTags(ctx, input.Slug); err != nil {
 			return err
 		}
+		seen := make(map[string]bool)
 		for _, tag := range input.Tags {
-			if _, err := q.AddPageTag(ctx, db.AddPageTagParams{Slug: input.Slug, Tag: strings.TrimSpace(tag)}); err != nil {
+			tag = strings.TrimSpace(tag)
+			if seen[tag] {
+				continue
+			}
+			seen[tag] = true
+			count, err := q.AddPageTag(ctx, db.AddPageTagParams{Slug: input.Slug, Tag: tag})
+			if err != nil {
 				return err
+			}
+			if count == 0 {
+				return ValidationError("Select existing tags only. A tag may have been renamed or deleted.")
 			}
 		}
 	}
@@ -97,4 +107,26 @@ func (s *Service) SetMainPage(ctx context.Context, slug string) error {
 		return ErrPageNotFound
 	}
 	return nil
+}
+
+// SetPageTag changes one shared assignment without touching any translation.
+func (s *Service) SetPageTag(ctx context.Context, slug, tag string, assigned bool) error {
+	var count int64
+	var err error
+	if assigned {
+		count, err = s.queries.AddPageTag(ctx, db.AddPageTagParams{Slug: slug, Tag: tag})
+	} else {
+		count, err = s.queries.RemovePageTag(ctx, db.RemovePageTagParams{Slug: slug, Tag: tag})
+	}
+	if err != nil || count != 0 {
+		return err
+	}
+	// Repeating a successful request is a no-op. Check for stale identifiers.
+	if _, err = s.queries.PageID(ctx, slug); err != nil {
+		return err
+	}
+	if _, err = s.queries.GetTag(ctx, tag); errors.Is(err, sql.ErrNoRows) {
+		return ValidationError("This tag was renamed or deleted. Refresh the page to update the list.")
+	}
+	return err
 }

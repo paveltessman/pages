@@ -59,8 +59,23 @@ func TestUpgradeSite(t *testing.T) {
 	if _, err := provider.Down(ctx); err == nil {
 		t.Fatal("downgrade would discard translations")
 	}
+	if _, err := provider.UpTo(ctx, 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`INSERT INTO tags(id,name,description) VALUES (42,'news','Updates');
+    INSERT INTO tagged_pages(page_id, tag_id) VALUES ('original',42)`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatal(err)
+	}
+	tag, err := q.GetTag(ctx, "news")
+	if err != nil || len(tag.ID) != 36 || tag.Hidden || tag.Description != "Updates" {
+		t.Fatalf("migrated tag: %+v %v", tag, err)
+	}
+	names, err := q.ListPageTags(ctx, "post")
+	if err != nil || len(names) != 1 || names[0] != "news" {
+		t.Fatalf("migrated assignments: %v %v", names, err)
 	}
 	v, err := q.LatestVersion(ctx, LatestVersionParams{Slug: "post"})
 	if err != nil || v.Title != "" || v.Version != 2 || v.Source != "# Next" {

@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/paveltessman/oneliners/db"
 	"github.com/paveltessman/oneliners/internal/markdown"
@@ -16,10 +17,15 @@ import (
 )
 
 func (a app) registerAPI(mux *http.ServeMux) {
+	mux.HandleFunc("GET /manage/api/tags", a.listTags)
+	mux.HandleFunc("POST /manage/api/tags", a.writeTag)
+	mux.HandleFunc("PUT /manage/api/tags/{id}", a.writeTag)
+	mux.HandleFunc("DELETE /manage/api/tags/{id}", a.deleteTag)
 	mux.HandleFunc("GET /manage/api/pages", a.catalog)
 	mux.HandleFunc("GET /manage/api/pages/{slug}", a.readPage)
 	mux.HandleFunc("POST /manage/api/pages", a.writePage)
 	mux.HandleFunc("POST /manage/api/pages/{slug}/versions", a.writePage)
+	mux.HandleFunc("PUT /manage/api/pages/{slug}/tags", a.setPageTag)
 	mux.HandleFunc("PUT /manage/api/home", a.setHome)
 	mux.HandleFunc("POST /manage/api/preview", previewMarkdown)
 }
@@ -241,4 +247,100 @@ func previewMarkdown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, 200, map[string]string{"html": html})
+}
+
+type tagDetail struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Hidden      bool   `json:"hidden"`
+}
+
+func (a app) listTags(w http.ResponseWriter, r *http.Request) {
+	tags, err := a.db.ListTagDetails(r.Context())
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	result := make([]tagDetail, len(tags))
+	for i, tag := range tags {
+		result[i] = tagDetail(tag)
+	}
+	respond(w, 200, result)
+}
+
+func (a app) writeTag(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Hidden      bool   `json:"hidden"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" || strings.ContainsRune(name, 0) {
+		problem(w, 422, "Enter a valid tag name.")
+		return
+	}
+	var tag db.Tag
+	var err error
+	status := 201
+	if r.Method == http.MethodPost {
+		tag, err = a.db.CreateTag(r.Context(), db.CreateTagParams{Name: name, Description: body.Description, Hidden: body.Hidden})
+	} else {
+		status = 200
+		id := r.PathValue("id")
+		tag, err = a.db.UpdateTag(r.Context(), db.UpdateTagParams{ID: id, Name: name, Description: body.Description, Hidden: body.Hidden})
+		if errors.Is(err, sql.ErrNoRows) {
+			if _, lookupErr := a.db.TagByID(r.Context(), id); errors.Is(lookupErr, sql.ErrNoRows) {
+				problem(w, 404, "Tag not found.")
+				return
+			} else if lookupErr != nil {
+				apiError(w, lookupErr)
+				return
+			}
+		}
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		problem(w, 409, "That tag name is already in use.")
+		return
+	}
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	respond(w, status, tagDetail(tag))
+}
+
+func (a app) deleteTag(w http.ResponseWriter, r *http.Request) {
+	count, err := a.db.DeleteTag(r.Context(), r.PathValue("id"))
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	if count == 0 {
+		problem(w, 404, "Tag not found.")
+		return
+	}
+	respond(w, 200, map[string]bool{"deleted": true})
+}
+
+func (a app) setPageTag(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Tag      string `json:"tag"`
+		Assigned *bool  `json:"assigned"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if body.Tag == "" || body.Assigned == nil {
+		problem(w, 422, "Specify a tag and whether it is assigned.")
+		return
+	}
+	if err := a.publisher.SetPageTag(r.Context(), r.PathValue("slug"), body.Tag, *body.Assigned); err != nil {
+		apiError(w, err)
+		return
+	}
+	respond(w, 200, body)
 }

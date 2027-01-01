@@ -15,6 +15,7 @@ import (
 )
 
 type reader struct {
+	Description                                string
 	Title, Slug, Language, Tag, Article, Frame string
 	Pages                                      []db.ListPagesRow
 	Tags, Languages                            []string
@@ -45,16 +46,17 @@ func (a app) tag(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	detail, err := a.db.GetTag(r.Context(), tag)
+	if err != nil {
+		pageError(w, r, err)
+		return
+	}
 	entries, err := a.db.ListPages(r.Context(), tag)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	if len(entries) == 0 {
-		http.NotFound(w, r)
-		return
-	}
-	a.renderPublic(w, r, reader{Title: tag, Tag: tag, Pages: entries})
+	a.renderPublic(w, r, reader{Title: tag, Tag: tag, Description: detail.Description, Pages: entries})
 }
 
 func (a app) publicPage(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +110,7 @@ func publicHeaders(w http.ResponseWriter) {
 
 func (a app) renderPublic(w http.ResponseWriter, r *http.Request, page reader) {
 	var err error
-	page.Tags, err = a.db.ListTags(r.Context())
+	page.Tags, err = a.db.ListVisibleTags(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return

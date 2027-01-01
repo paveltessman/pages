@@ -29,7 +29,7 @@ func (in PublishInput) validate() error {
 		return ValidationError("Source must be 2 MiB or smaller.")
 	}
 	for _, tag := range in.Tags {
-		if strings.TrimSpace(tag) == "" {
+		if strings.TrimSpace(tag) == "" || strings.ContainsRune(tag, 0) {
 			return ValidationError("Tags cannot be blank.")
 		}
 	}
