@@ -13,6 +13,7 @@ type Page struct {
 	ID              string
 	Slug            string
 	DefaultLanguage string
+	Unpublished     bool
 }
 
 type PageVersion struct {

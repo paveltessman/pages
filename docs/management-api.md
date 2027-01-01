@@ -18,10 +18,11 @@ API responses use JSON with `Cache-Control: no-store`.
 | PUT `/languages/{code}` | Set public visibility with `{"enabled":true}`. Disabling the last enabled language returns 409. |
 | GET `/tags/{id}/translations` | Return translated names and descriptions keyed by language code. |
 | PUT `/tags/{id}/translations` | Send `{"language":"ru","name":"Новости","description":"Обновления"}`. An empty name removes the translation. |
-| GET `/pages` | 200 with pages sorted by slug, sorted tags and the selected home slug, e.g. `{"pages":[{"slug":"notes","title":"Field notes"}],"tags":["blog"],"home":""}`. Empty home means unset. |
+| GET `/pages` | 200 with pages sorted by slug, sorted tags and the selected home slug, e.g. `{"pages":[{"slug":"notes","title":"Field notes","unpublished":false}],"tags":["blog"],"home":""}`. Empty home means unset. |
 | GET `/pages/{slug}` | 200 with editor data. Optional query parameters are `language` and `version`. |
 | POST `/pages` | Create a page and first revision. Returns 201 with `{"slug":"notes"}`. |
 | POST `/pages/{slug}/versions` | Publish a revision or add a translation. Returns 201 with the slug. |
+| PUT `/pages/{slug}/visibility` | Send `{"unpublished":true}` to hide all translations or `false` to restore them. Returns 200 with the same object. |
 | PUT `/pages/{slug}/tags` | Send `{"tag":"blog","assigned":true}` to attach an existing tag or use `false` to detach it. Returns 200 with the assignment. Applies across translations without creating a revision. |
 | PUT `/home` | Send `{"slug":"notes"}`. Returns 200 with `{"home":"notes"}`. The root redirect changes immediately. |
 | POST `/preview` | Send `{"source":"# Notes"}`. Returns 200 with an `html` string rendered from Markdown without saving. |
@@ -42,6 +43,11 @@ Example body for POST `/pages`
 ```
 
 Each revision stores its own optional `title`. Omit it on revision requests to preserve the current title. Send an empty string to display the slug again.
+
+Pages start published. Saving revisions preserves visibility. Unpublished pages
+remain in management and return 404 at public URLs, including HTML documents.
+The root shows the page list while the selected home page is unpublished.
+Republishing restores the latest saved versions without creating a revision.
 
 For POST `/pages/notes/versions`, omit the slug or match the URL. Send the
 complete source and format (`markdown` or `html`) on each write. Source must
@@ -65,6 +71,7 @@ GET `/pages/notes?language=ru&version=1` returns a document like this.
 {
   "slug": "notes",
   "title": "Заметки",
+  "unpublished": false,
   "language": "ru",
   "defaultLanguage": "en",
   "languages": ["en", "ru"],

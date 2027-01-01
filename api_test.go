@@ -163,3 +163,37 @@ func TestManageTags(t *testing.T) {
 		t.Fatal(page.Tags)
 	}
 }
+
+func TestPageVisibility(t *testing.T) {
+	a := newTestApp(t, filepath.Join(t.TempDir(), "site.sqlite"))
+	a.api("POST", "tags", `{"name":"blog"}`, 201, nil)
+	a.api("POST", "pages", `{"slug":"story","format":"html","source":"first","tags":["blog"]}`, 201, nil)
+	a.api("PUT", "home", `{"slug":"story"}`, 200, nil)
+	const path = "pages/story/visibility"
+	a.api("PUT", path, `{}`, 400, nil)
+	a.api("PUT", "pages/missing/visibility", `{"unpublished":true}`, 404, nil)
+	a.api("PUT", path, `{"unpublished":true}`, 200, nil)
+	a.api("POST", "pages/story/versions", `{"format":"html","source":"second"}`, 201, nil)
+	for _, url := range []string{"/public/story", "/public/story/document"} {
+		a.checkStatus(a.request("GET", url, nil, ""), 404)
+	}
+	for _, url := range []string{"/", "/tags?tag=blog"} {
+		w := a.request("GET", url, nil, "")
+		a.checkStatus(w, 200)
+		if strings.Contains(w.Body.String(), "/public/story") {
+			t.Fatalf("unpublished page listed at %s", url)
+		}
+	}
+	var page editorPage
+	a.api("GET", "pages/story?version=1", "", 200, &page)
+	if !page.Unpublished || page.Source != "first" || len(page.Versions) != 2 {
+		t.Fatalf("hidden revision: %+v", page)
+	}
+	a.api("PUT", path, `{"unpublished":false}`, 200, nil)
+	a.checkStatus(a.request("GET", "/", nil, ""), 302)
+	w := a.request("GET", "/public/story/document", nil, "")
+	a.checkStatus(w, 200)
+	if w.Body.String() != "second" {
+		t.Fatal(w.Body.String())
+	}
+}

@@ -29,6 +29,7 @@ func (a app) registerAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /manage/api/pages/{slug}", a.readPage)
 	mux.HandleFunc("POST /manage/api/pages", a.writePage)
 	mux.HandleFunc("POST /manage/api/pages/{slug}/versions", a.writePage)
+	mux.HandleFunc("PUT /manage/api/pages/{slug}/visibility", a.setPageVisibility)
 	mux.HandleFunc("PUT /manage/api/pages/{slug}/tags", a.setPageTag)
 	mux.HandleFunc("PUT /manage/api/home", a.setHome)
 	mux.HandleFunc("POST /manage/api/preview", previewMarkdown)
@@ -89,8 +90,9 @@ func decodeJSON[T any](w http.ResponseWriter, r *http.Request, dst *T) bool {
 }
 
 type pageSummary struct {
-	Slug  string `json:"slug"`
-	Title string `json:"title"`
+	Unpublished bool   `json:"unpublished"`
+	Slug        string `json:"slug"`
+	Title       string `json:"title"`
 }
 
 func (a app) catalog(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +114,7 @@ func (a app) catalog(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]pageSummary, len(entries))
 	for i, entry := range entries {
-		items[i] = pageSummary{Slug: entry.Slug, Title: entry.Title}
+		items[i] = pageSummary{Slug: entry.Slug, Title: entry.Title, Unpublished: entry.Unpublished}
 	}
 	respond(w, 200, map[string]any{"pages": items, "tags": append([]string{}, tags...), "home": home})
 }
@@ -123,6 +125,7 @@ type revision struct {
 }
 
 type editorPage struct {
+	Unpublished     bool       `json:"unpublished"`
 	Slug            string     `json:"slug"`
 	Title           string     `json:"title"`
 	Language        string     `json:"language"`
@@ -165,6 +168,7 @@ func (a app) readPage(w http.ResponseWriter, r *http.Request) {
 		apiError(w, err)
 		return
 	}
+	page.Unpublished = row.Unpublished
 	page.Title = row.Title
 	page.Version, page.Source, page.Format = row.Version, row.Source, row.Format
 	page.Language, page.DefaultLanguage = row.Language, row.DefaultLanguage
@@ -360,6 +364,29 @@ func (a app) setPageTag(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.publisher.SetPageTag(r.Context(), r.PathValue("slug"), body.Tag, *body.Assigned); err != nil {
 		apiError(w, err)
+		return
+	}
+	respond(w, 200, body)
+}
+
+func (a app) setPageVisibility(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Unpublished *bool `json:"unpublished"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if body.Unpublished == nil {
+		problem(w, 400, "Expected an unpublished boolean.")
+		return
+	}
+	count, err := a.db.SetPageVisibility(r.Context(), db.SetPageVisibilityParams{Slug: r.PathValue("slug"), Unpublished: *body.Unpublished})
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	if count == 0 {
+		apiError(w, sql.ErrNoRows)
 		return
 	}
 	respond(w, 200, body)

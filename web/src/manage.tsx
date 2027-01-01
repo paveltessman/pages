@@ -13,6 +13,7 @@ import {
   ArrowUpRight,
   Check,
   ChevronRight,
+  EyeOff,
   FileText,
   History,
   Languages,
@@ -436,6 +437,18 @@ function Editor({
     });
   }
 
+  const unpublished = catalog.pages.find((p) => p.slug === slug)?.unpublished;
+  async function toggleVisibility() {
+    await api("pages/" + slug + "/visibility", { unpublished: !unpublished }, "PUT");
+    setCatalog({
+      ...catalog,
+      pages: catalog.pages.map((p) =>
+        p.slug === slug ? { ...p, unpublished: !unpublished } : p,
+      ),
+    });
+    setNotice(unpublished ? "Page republished." : "Page unpublished.");
+  }
+
   async function publish() {
     const payload = {
       slug,
@@ -452,7 +465,7 @@ function Editor({
       await navigation.current.replace(url);
       return;
     }
-    setNotice("Published. Updating version history…");
+    setNotice("Saved. Updating version history…");
     const page = await readPage(slug, language);
     setDrafts({ ...drafts, [key]: { ...page, page } });
 
@@ -466,7 +479,7 @@ function Editor({
       "/manage/" + slug + "?language=" + language,
     );
     currentURL = location.href;
-    setNotice("Version " + page.version + " published.");
+    setNotice("Version " + page.version + " saved.");
     setCatalog(await loadCatalog());
   }
   return (
@@ -478,14 +491,14 @@ function Editor({
           title.toLowerCase().includes(term) ||
           slug.toLowerCase().includes(term)
         }
-        render={({ slug, title }) => (
+        render={({ slug, title, unpublished }) => (
           <a
             key={slug}
             href={"/manage/" + slug}
             title={slug}
             aria-current={initial?.slug === slug ? "page" : undefined}
           >
-            <FileText />
+            {unpublished ? <EyeOff aria-label="Unpublished" /> : <FileText />}
             <span>{title || slug}</span>
             {slug === catalog.home && <House aria-label="Home page" />}
           </a>
@@ -499,7 +512,7 @@ function Editor({
             {initial ? (
               <div className="row heading">
                 <h1>{title || slug}</h1>
-                {draft.page && (
+                {draft.page && !unpublished && (
                   <a href={path} target="_blank" rel="noreferrer">
                     View page <ArrowUpRight />
                   </a>
@@ -575,12 +588,26 @@ function Editor({
                   onClick={() => run(publish)}
                 >
                   <Upload />
-                  {initial ? "Publish version" : "Publish page"}
+                  {initial ? "Save" : "Publish page"}
                 </button>
               </div>
             </div>
           </section>
           <aside className="details">
+            {initial && (
+              <section>
+                <h2>{unpublished ? "Unpublished" : "Published"}</h2>
+                <button onClick={() => run(toggleVisibility)}>
+                  {unpublished ? "Republish page" : "Unpublish page"}
+                </button>
+                <small>
+                  {unpublished
+                    ? "Republishing shows the latest saved version in each enabled language."
+                    : "Unpublishing hides all translations and keeps version history."}
+                  {catalog.home === slug && " While hidden, the home page shows the page list."}
+                </small>
+              </section>
+            )}
             <section>
               <h2>
                 <Languages />
@@ -605,7 +632,7 @@ function Editor({
                 ))}
               </select>
               {initial && !languages.includes(language) && (
-                <small>Publish to add this translation.</small>
+                <small>Save to add this translation.</small>
               )}
             </section>
             <section>

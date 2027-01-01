@@ -32,7 +32,7 @@ func (a app) languages(w http.ResponseWriter, r *http.Request) {
 		}
 		pages := make([]pageSummary, len(rows))
 		for i, p := range rows {
-			pages[i] = pageSummary{p.Slug, p.Title}
+			pages[i] = pageSummary{Slug: p.Slug, Title: p.Title, Unpublished: p.Unpublished}
 		}
 		respond(w, 200, pages)
 		return

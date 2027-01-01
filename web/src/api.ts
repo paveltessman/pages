@@ -1,11 +1,12 @@
 export type Catalog = {
   languages: Language[];
-  pages: Pick<Page, "slug" | "title">[];
+  pages: Pick<Page, "slug" | "title" | "unpublished">[];
   tags: string[];
   home: string;
 };
 export type Content = { format: "html" | "markdown"; source: string };
 export type Page = Content & {
+  unpublished: boolean;
   slug: string;
   title: string;
   language: string;

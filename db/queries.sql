@@ -28,7 +28,7 @@ WHERE slug = sqlc.arg(slug)
 ORDER BY version DESC LIMIT 1;
 
 -- name: GetVersion :one
-SELECT title, version, source, format, language, default_language FROM page_versions
+SELECT title, version, source, format, language, default_language, unpublished FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = sqlc.arg(slug) AND version = sqlc.arg(version)
   AND language = coalesce(nullif(CAST(sqlc.arg(language) AS TEXT), ''), default_language);
@@ -71,7 +71,7 @@ SELECT * FROM tags ORDER BY name;
 SELECT name FROM tags ORDER BY name;
 
 -- name: ListPages :many
-SELECT slug, (SELECT title FROM page_versions WHERE page_id=pages.id AND language=pages.default_language ORDER BY version DESC LIMIT 1) AS title FROM pages
+SELECT slug, unpublished, (SELECT title FROM page_versions WHERE page_id=pages.id AND language=pages.default_language ORDER BY version DESC LIMIT 1) AS title FROM pages
 WHERE CAST(sqlc.arg(tag) AS TEXT) = '' OR id IN (SELECT page_id FROM tagged_pages JOIN tags ON tags.id = tag_id WHERE name = sqlc.arg(tag))
 ORDER BY slug;
 
@@ -103,7 +103,7 @@ UPDATE languages SET enabled=sqlc.arg(enabled)
 WHERE languages.code=sqlc.arg(code) AND (sqlc.arg(enabled) OR EXISTS(SELECT 1 FROM languages l WHERE l.enabled AND l.code<>sqlc.arg(code)));
 
 -- name: UntranslatedPages :many
-SELECT p.slug, v.title
+SELECT p.slug, v.title, p.unpublished
 FROM pages p JOIN page_versions v ON v.page_id=p.id AND v.language=p.default_language
 WHERE v.version=(SELECT max(version) FROM page_versions WHERE page_id=p.id AND language=p.default_language)
 AND NOT EXISTS (SELECT 1 FROM page_versions t WHERE t.page_id=p.id AND t.language=?)
@@ -114,7 +114,7 @@ WITH preference AS (SELECT CAST(sqlc.arg(language) AS TEXT) AS code), ranked AS 
  SELECT p.slug,v.title,row_number() OVER (PARTITION BY p.id ORDER BY
  v.language=(SELECT code FROM preference) DESC,v.language=p.default_language DESC,v.language,v.version DESC) AS priority
  FROM pages p JOIN page_versions v ON v.page_id=p.id JOIN languages l ON l.code=v.language
- WHERE l.enabled AND (CAST(sqlc.arg(tag) AS TEXT)='' OR p.id IN
+ WHERE NOT p.unpublished AND l.enabled AND (CAST(sqlc.arg(tag) AS TEXT)='' OR p.id IN
  (SELECT page_id FROM tagged_pages JOIN tags ON tags.id=tag_id WHERE name=sqlc.arg(tag)))
 )
 SELECT slug,title FROM ranked WHERE priority=1 ORDER BY slug;
@@ -122,7 +122,7 @@ SELECT slug,title FROM ranked WHERE priority=1 ORDER BY slug;
 -- name: ReaderLanguage :one
 WITH preference AS (SELECT CAST(sqlc.arg(language) AS TEXT) AS code)
 SELECT v.language FROM page_versions v JOIN pages p ON p.id=v.page_id JOIN languages l ON l.code=v.language
-WHERE p.slug=sqlc.arg(slug) AND l.enabled
+WHERE p.slug=sqlc.arg(slug) AND l.enabled AND NOT p.unpublished
 ORDER BY v.language=(SELECT code FROM preference) DESC,v.language=p.default_language DESC,v.language LIMIT 1;
 
 -- name: LocalTags :many
@@ -140,3 +140,6 @@ SELECT * FROM tag_translations WHERE tag_id=?;
 
 -- name: RemoveTranslation :exec
 DELETE FROM tag_translations WHERE tag_id=? AND language=?;
+
+-- name: SetPageVisibility :execrows
+UPDATE pages SET unpublished = ? WHERE slug = ?;

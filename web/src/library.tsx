@@ -128,10 +128,10 @@ export function Library<T>({
         />
       </label>
       <h2>
-        {pages ? "Published" : section}
+        {section}
         <span>{items.length}</span>
       </h2>
-      <nav aria-label={pages ? "Published pages" : section}>
+      <nav aria-label={pages ? "All pages" : section}>
         {filtered.map(render)}
         {!filtered.length && (
           <p>

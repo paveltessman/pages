@@ -44,8 +44,8 @@ test("publish a multilingual site and isolate HTML", async ({
     .fill(
       '<h1>Привет</h1><script>try{parent.document.title="unsafe"}catch{document.body.dataset.result="isolated"}</script>',
     );
-  await button("Publish version").click();
-  await page.getByText("Version 1 published.").waitFor();
+  await button("Save").click();
+  await page.getByText("Version 1 saved.").waitFor();
   await page.getByLabel("Page language").selectOption("en");
   assert.equal(await page.locator("#source").inputValue(), "# Draft");
   await page.locator(".version").click();
@@ -54,8 +54,8 @@ test("publish a multilingual site and isolate HTML", async ({
     "# Hello",
   );
   await button("Close").click();
-  await button("Publish version").click();
-  await page.getByText("Version 2 published.").waitFor();
+  await button("Save").click();
+  await page.getByText("Version 2 saved.").waitFor();
   await page.goto("/manage/hello?language=en&version=1");
   await expect(page.getByLabel("Revision source")).toHaveValue("# Hello");
   await button("Close").click();
@@ -208,7 +208,7 @@ test("find published pages by title or slug", async ({ page, request }) => {
   await page.goto("/manage");
   const search = page.getByRole("searchbox", { name: "Find a page" });
   const links = page
-    .getByRole("navigation", { name: "Published pages" })
+    .getByRole("navigation", { name: "All pages" })
     .locator("a");
   await expect(links.filter({ hasText: "no-title" })).toBeVisible();
   for (const query of ["  fIeLd  ", "TRAIL"]) {
@@ -395,4 +395,23 @@ test("switch sections in place and preserve history and draft warnings", async (
   await bar.getByText("Pages").click();
   await active("Pages");
   await expect(page.locator("#source")).toHaveValue("");
+});
+
+test("save while unpublished and restore the latest version", async ({ page }) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.request.post("/manage/api/pages", {
+    data: { slug: "hidden-story", format: "markdown", source: "First" },
+  });
+  await page.goto("/manage/hidden-story");
+  await button("Unpublish page").click();
+  await expect(button("Save")).toBeEnabled();
+  await page.reload();
+  await page.locator("#source").fill("Updated story");
+  await button("Save").click();
+  await expect(page.getByRole("status")).toHaveText("Version 2 saved.");
+  expect((await page.request.get("/public/hidden-story")).status()).toBe(404);
+  await button("Republish page").click();
+  await expect(button("Unpublish page")).toBeEnabled();
+  await page.goto("/public/hidden-story");
+  await expect(page.getByText("Updated story")).toBeVisible();
 });

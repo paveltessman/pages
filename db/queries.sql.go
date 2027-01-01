@@ -107,7 +107,7 @@ func (q *Queries) GetTag(ctx context.Context, name string) (Tag, error) {
 }
 
 const getVersion = `-- name: GetVersion :one
-SELECT title, version, source, format, language, default_language FROM page_versions
+SELECT title, version, source, format, language, default_language, unpublished FROM page_versions
 JOIN pages ON pages.id = page_versions.page_id
 WHERE slug = ?1 AND version = ?2
   AND language = coalesce(nullif(CAST(?3 AS TEXT), ''), default_language)
@@ -126,6 +126,7 @@ type GetVersionRow struct {
 	Format          string
 	Language        string
 	DefaultLanguage string
+	Unpublished     bool
 }
 
 func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVersionRow, error) {
@@ -138,6 +139,7 @@ func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (GetVers
 		&i.Format,
 		&i.Language,
 		&i.DefaultLanguage,
+		&i.Unpublished,
 	)
 	return i, err
 }
@@ -244,14 +246,15 @@ func (q *Queries) ListPageTags(ctx context.Context, slug string) ([]string, erro
 }
 
 const listPages = `-- name: ListPages :many
-SELECT slug, (SELECT title FROM page_versions WHERE page_id=pages.id AND language=pages.default_language ORDER BY version DESC LIMIT 1) AS title FROM pages
+SELECT slug, unpublished, (SELECT title FROM page_versions WHERE page_id=pages.id AND language=pages.default_language ORDER BY version DESC LIMIT 1) AS title FROM pages
 WHERE CAST(?1 AS TEXT) = '' OR id IN (SELECT page_id FROM tagged_pages JOIN tags ON tags.id = tag_id WHERE name = ?1)
 ORDER BY slug
 `
 
 type ListPagesRow struct {
-	Slug  string
-	Title string
+	Slug        string
+	Unpublished bool
+	Title       string
 }
 
 func (q *Queries) ListPages(ctx context.Context, tag string) ([]ListPagesRow, error) {
@@ -263,7 +266,7 @@ func (q *Queries) ListPages(ctx context.Context, tag string) ([]ListPagesRow, er
 	var items []ListPagesRow
 	for rows.Next() {
 		var i ListPagesRow
-		if err := rows.Scan(&i.Slug, &i.Title); err != nil {
+		if err := rows.Scan(&i.Slug, &i.Unpublished, &i.Title); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -448,7 +451,7 @@ WITH preference AS (SELECT CAST(?1 AS TEXT) AS code), ranked AS (
  SELECT p.slug,v.title,row_number() OVER (PARTITION BY p.id ORDER BY
  v.language=(SELECT code FROM preference) DESC,v.language=p.default_language DESC,v.language,v.version DESC) AS priority
  FROM pages p JOIN page_versions v ON v.page_id=p.id JOIN languages l ON l.code=v.language
- WHERE l.enabled AND (CAST(?2 AS TEXT)='' OR p.id IN
+ WHERE NOT p.unpublished AND l.enabled AND (CAST(?2 AS TEXT)='' OR p.id IN
  (SELECT page_id FROM tagged_pages JOIN tags ON tags.id=tag_id WHERE name=?2))
 )
 SELECT slug,title FROM ranked WHERE priority=1 ORDER BY slug
@@ -523,7 +526,7 @@ func (q *Queries) PublishVersion(ctx context.Context, arg PublishVersionParams) 
 const readerLanguage = `-- name: ReaderLanguage :one
 WITH preference AS (SELECT CAST(?2 AS TEXT) AS code)
 SELECT v.language FROM page_versions v JOIN pages p ON p.id=v.page_id JOIN languages l ON l.code=v.language
-WHERE p.slug=?1 AND l.enabled
+WHERE p.slug=?1 AND l.enabled AND NOT p.unpublished
 ORDER BY v.language=(SELECT code FROM preference) DESC,v.language=p.default_language DESC,v.language LIMIT 1
 `
 
@@ -581,6 +584,23 @@ ON CONFLICT (id) DO UPDATE SET main_page_id = excluded.main_page_id
 
 func (q *Queries) SetMainPage(ctx context.Context, slug string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setMainPage, slug)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setPageVisibility = `-- name: SetPageVisibility :execrows
+UPDATE pages SET unpublished = ? WHERE slug = ?
+`
+
+type SetPageVisibilityParams struct {
+	Unpublished bool
+	Slug        string
+}
+
+func (q *Queries) SetPageVisibility(ctx context.Context, arg SetPageVisibilityParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPageVisibility, arg.Unpublished, arg.Slug)
 	if err != nil {
 		return 0, err
 	}
@@ -688,7 +708,7 @@ func (q *Queries) TranslateTag(ctx context.Context, arg TranslateTagParams) (int
 }
 
 const untranslatedPages = `-- name: UntranslatedPages :many
-SELECT p.slug, v.title
+SELECT p.slug, v.title, p.unpublished
 FROM pages p JOIN page_versions v ON v.page_id=p.id AND v.language=p.default_language
 WHERE v.version=(SELECT max(version) FROM page_versions WHERE page_id=p.id AND language=p.default_language)
 AND NOT EXISTS (SELECT 1 FROM page_versions t WHERE t.page_id=p.id AND t.language=?)
@@ -696,8 +716,9 @@ ORDER BY p.slug
 `
 
 type UntranslatedPagesRow struct {
-	Slug  string
-	Title string
+	Slug        string
+	Title       string
+	Unpublished bool
 }
 
 func (q *Queries) UntranslatedPages(ctx context.Context, language string) ([]UntranslatedPagesRow, error) {
@@ -709,7 +730,7 @@ func (q *Queries) UntranslatedPages(ctx context.Context, language string) ([]Unt
 	var items []UntranslatedPagesRow
 	for rows.Next() {
 		var i UntranslatedPagesRow
-		if err := rows.Scan(&i.Slug, &i.Title); err != nil {
+		if err := rows.Scan(&i.Slug, &i.Title, &i.Unpublished); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
